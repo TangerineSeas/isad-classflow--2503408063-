@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClassFlow · 学生端</title>
+  <link rel="stylesheet" href="../classflow-pages/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div>
+      <h1>ClassFlow · 学生端</h1>
+      <div class="sub" id="backendSub">数据后端 · 独立学生页面</div>
+    </div>
+    <span class="badge" id="conn">未加入</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <div class="row">
+      <label class="field grow" style="margin:0">
+        <span>课堂号</span>
+        <input type="text" id="room" value="" maxlength="24" autocomplete="off" placeholder="老师提供的课堂号">
+      </label>
+      <label class="field grow" style="margin:0">
+        <span>昵称</span>
+        <input type="text" id="nickname" maxlength="20" placeholder="例如：张三">
+      </label>
+      <button class="btn" id="join">进入课堂</button>
+    </div>
+    <p class="msg" id="joinMsg"></p>
+    <div class="note">本地回退演示可用课堂号 <code>LOCAL01</code>；WorkBuddy 模式必须使用老师提供的测试课堂号。不同学生使用不同昵称。</div>
+  </section>
+
+  <section class="card">
+    <h2>当前题目</h2>
+    <div id="questionBox" class="muted">请先输入课堂号和昵称，然后点击“进入课堂”。</div>
+    <p class="msg" id="answerMsg"></p>
+  </section>
+
+  <section class="card">
+    <h2>弹幕</h2>
+    <div class="row" style="margin-bottom:10px">
+      <label class="field grow" style="margin:0">
+        <span>发送弹幕</span>
+        <input type="text" id="danmaku" maxlength="200" placeholder="例如：老师，这道题我选 A">
+      </label>
+      <button class="btn" id="send">发送弹幕</button>
+    </div>
+    <div id="danmakuBox" class="muted">加入课堂后显示</div>
+  </section>
+</main>
+
+<footer class="foot">ClassFlow · 学生端</footer>
+
+<script src="../classflow-pages/runtime-config.js"></script>
+<script src="../classflow-cloud.js"></script>
+<script src="../classflow-pages/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { esc, api, timeText, roomFromQuery, byId, setIdentity, getIdentity } = window.ClassFlowLive;
+  if (byId("backendSub")) {
+    byId("backendSub").textContent = window.ClassFlowLive.mode === "local"
+      ? "本地演示后端 · 独立学生页面"
+      : "WorkBuddy Cloud · 独立学生页面";
+  }
+  const roomFromUrl = roomFromQuery("");
+
+  let room = roomFromUrl;
+  let nickname = "";
+  let joined = false;
+  let state = null;
+  let currentQuestionId = null;
+  let selectedChoice = null;
+  let submittedChoice = null;
+  let submitting = false;
+  let timer = null;
+  let generation = 0;
+
+  function letter(i) { return "ABCD".charAt(i) || "?"; }
+  function setConn(text, cls) {
+    const el = byId("conn");
+    el.textContent = text;
+    el.className = "badge" + (cls ? " " + cls : "");
+  }
+  function msg(id, text, cls) {
+    const el = byId(id);
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "msg" + (cls ? " " + cls : "");
+  }
+  function studentQuery() {
+    return "/api/state?room=" + encodeURIComponent(room) +
+      "&role=student&nickname=" + encodeURIComponent(nickname);
+  }
+
+  function loadIdentity() {
+    let queryRoom = "";
+    try { queryRoom = new URLSearchParams(location.search).get("room") || ""; } catch (e) {}
+    const id = getIdentity();
+    if (!id || id.role !== "student") {
+      if (queryRoom) byId("room").value = queryRoom;
+      return;
+    }
+    room = queryRoom || id.room || roomFromUrl;
+    nickname = id.nickname;
+    if (queryRoom && queryRoom !== id.room) {
+      try { setIdentity("student", room, nickname); } catch (e) {}
+    }
+    byId("room").value = room;
+    byId("nickname").value = nickname;
+    joined = true;
+  }
+
+  function join() {
+    const nextRoom = byId("room").value.trim();
+    const nextName = byId("nickname").value.trim();
+    if (!nextRoom) {
+      msg("joinMsg", "请输入课堂号", "err");
+      return;
+    }
+    if (!/^[0-9A-Za-z_\-\u4e00-\u9fa5]{1,24}$/.test(nextRoom)) {
+      msg("joinMsg", "课堂号只能包含字母、数字、中文、下划线或短横线，最长 24 位", "err");
+      return;
+    }
+    if (!nextName) {
+      msg("joinMsg", "请输入昵称", "err");
+      return;
+    }
+    room = nextRoom;
+    nickname = nextName;
+    joined = true;
+    currentQuestionId = null;
+    selectedChoice = null;
+    submittedChoice = null;
+    state = null;
+    try {
+      setIdentity("student", room, nickname);
+    } catch (err) {
+      msg("joinMsg", err.message, "err");
+      return;
+    }
+    msg("joinMsg", "已加入课堂 " + room + "，昵称：" + nickname, "ok");
+    restart();
+  }
+
+  function renderQuestion() {
+    const box = byId("questionBox");
+    if (!state) {
+      box.textContent = joined ? "正在读取题目…" : "请先加入课堂。";
+      return;
+    }
+    if (state.ended) {
+      currentQuestionId = null;
+      selectedChoice = null;
+      submittedChoice = null;
+      box.innerHTML = '<div class="muted">课堂已结束，感谢参与。等待教师开始下一堂课。</div>';
+      return;
+    }
+    if (!state.question) {
+      currentQuestionId = null;
+      selectedChoice = null;
+      submittedChoice = null;
+      box.innerHTML = '<div class="muted">等待教师发布题目…</div>';
+      return;
+    }
+    const q = state.question;
+    if (q.id !== currentQuestionId) {
+      currentQuestionId = q.id;
+      selectedChoice = state.myAnswer && typeof state.myAnswer.choice === "number" ? state.myAnswer.choice : null;
+      submittedChoice = selectedChoice;
+    } else if (state.myAnswer) {
+      submittedChoice = state.myAnswer.choice;
+      if (selectedChoice == null) selectedChoice = submittedChoice;
+    }
+    const options = q.options.map((o, i) => {
+      const selected = selectedChoice === i;
+      return '<button type="button" class="option' + (selected ? " selected" : "") +
+        '" data-choice="' + i + '"' + (submitting ? " disabled" : "") + ">" +
+        '<span><b>' + letter(i) + "</b> " + esc(o) + "</span>" +
+        (selected ? '<span class="tag ok">' + (selectedChoice === submittedChoice ? "已提交" : "待确认") + "</span>" : "") + "</button>";
+    }).join("");
+    const status = submittedChoice != null
+      ? (selectedChoice === submittedChoice
+        ? '<p class="msg ok">已提交：' + letter(submittedChoice) + "（可重新选择后确认修改）</p>"
+        : '<p class="msg">已选择：' + letter(selectedChoice) + "，尚未确认</p>")
+      : "";
+    const confirm = (selectedChoice != null && selectedChoice !== submittedChoice)
+      ? '<div class="row" style="margin-top:10px"><button type="button" class="btn" data-confirm-answer="1"' +
+        (submitting ? " disabled" : "") + ">确认提交</button>" +
+        '<span class="muted small">确认前可以改选</span></div>'
+      : "";
+    box.innerHTML =
+      '<div class="question-meta">题目 #' + esc(q.id) + " · " + esc(timeText(q.createdAt)) + "</div>" +
+      '<div class="question-title">' + esc(q.stem) + "</div>" +
+      '<div class="options">' + options + "</div>" +
+      status + confirm;
+  }
+
+  function renderDanmaku() {
+    const box = byId("danmakuBox");
+    if (!state) { box.textContent = joined ? "正在读取…" : "加入课堂后显示"; return; }
+    if (!state.danmaku.length) { box.innerHTML = '<div class="muted">还没有弹幕。</div>'; return; }
+    const rows = state.danmaku.slice(-30).reverse().map((d) =>
+      '<div class="item"><div><span class="who">' + esc(d.nickname) + "</span>" +
+      '<div class="text">' + esc(d.text) + "</div></div>" +
+      '<span class="when">' + esc(timeText(d.createdAt)) + "</span></div>"
+    ).join("");
+    box.innerHTML = '<div class="list">' + rows + "</div>";
+  }
+
+  function render() {
+    renderQuestion();
+    renderDanmaku();
+  }
+
+  async function pollOnce() {
+    if (!joined) return;
+    const gen = generation;
+    try {
+      const data = await api(studentQuery());
+      if (gen !== generation) return;
+      state = data;
+      render();
+      setConn("已连接", "");
+    } catch (err) {
+      if (gen !== generation) return;
+      setConn("连接中断", "err");
+      byId("conn").title = err.message;
+      const text = '<div class="msg err">读取失败：' + esc(err && err.message ? err.message : String(err)) +
+        '（页面会自动重试；请检查测试课堂号、WorkBuddy 权限或网络）</div>';
+      byId("questionBox").innerHTML = text;
+      byId("danmakuBox").innerHTML = text;
+      console.error("[ClassFlow 学生端] WorkBuddy 读取失败", err);
+    }
+    if (gen === generation) timer = setTimeout(pollOnce, 1000);
+  }
+
+  function restart() {
+    generation++;
+    if (timer) clearTimeout(timer);
+    state = null;
+    currentQuestionId = null;
+    selectedChoice = null;
+    submittedChoice = null;
+    render();
+    if (joined) pollOnce();
+  }
+
+  async function answer(choice) {
+    if (!state || !state.question || submitting) return;
+    submitting = true;
+    renderQuestion();
+    try {
+      const data = await api("/api/answer", {
+        room, nickname, questionId: state.question.id, choice
+      });
+      state = data.state || state;
+      selectedChoice = choice;
+      submittedChoice = choice;
+      msg("answerMsg", "已提交答案 " + letter(choice), "ok");
+      renderQuestion();
+    } catch (err) {
+      msg("answerMsg", err.message, "err");
+    } finally {
+      submitting = false;
+      renderQuestion();
+    }
+  }
+
+  async function sendDanmaku() {
+    const input = byId("danmaku");
+    const text = input.value.trim();
+    if (!joined) { msg("joinMsg", "请先加入课堂", "err"); return; }
+    if (!text) { msg("joinMsg", "请输入弹幕内容", "err"); return; }
+    try {
+      await api("/api/danmaku", { room, nickname, text });
+      input.value = "";
+      msg("joinMsg", "弹幕已发送，教师端稍后看到", "ok");
+    } catch (err) {
+      msg("joinMsg", err.message, "err");
+    }
+  }
+
+  byId("join").addEventListener("click", join);
+  byId("send").addEventListener("click", sendDanmaku);
+  byId("danmaku").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); sendDanmaku(); }
+  });
+  byId("questionBox").addEventListener("click", (e) => {
+    const b = e.target.closest ? e.target.closest("[data-choice]") : null;
+    if (b) {
+      selectedChoice = parseInt(b.getAttribute("data-choice"), 10);
+      renderQuestion();
+      return;
+    }
+    const c = e.target.closest ? e.target.closest("[data-confirm-answer]") : null;
+    if (c && selectedChoice != null) answer(selectedChoice);
+  });
+
+  byId("room").value = room;
+  loadIdentity();
+  if (joined) {
+    msg("joinMsg", "已恢复上次课堂：" + room + " / " + nickname, "ok");
+  }
+  render();
+  if (joined) restart();
+})();
+</script>
+</body>
+</html>

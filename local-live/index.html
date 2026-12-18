@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClassFlow 本地互动演示</title>
+  <link rel="stylesheet" href="/local-live/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div>
+      <h1>ClassFlow 本地互动演示</h1>
+      <div class="sub">教师发题 / 学生答题 / 弹幕同步 · 不连接 WorkBuddy</div>
+    </div>
+    <span class="badge">本地内存 · 无生产数据</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="landing-hero">
+    <h2>教师端 / 学生端</h2>
+    <p>同一台电脑运行本地服务器；教师端和学生端使用同一个课堂号。多台设备需连接同一个 Wi‑Fi/局域网，并使用服务器打印的局域网地址。</p>
+  </section>
+
+  <div class="entry-cards">
+    <a class="entry" href="teacher.html?room=LOCAL01">
+      <h3>教师端</h3>
+      <p>发布题目、查看学生作答与统计、查看/隐藏弹幕、撤回题目、清空课堂。</p>
+      <span class="go">打开教师端 →</span>
+    </a>
+    <a class="entry" href="student.html?room=LOCAL01">
+      <h3>学生端</h3>
+      <p>输入课堂号与昵称，看到教师题目、提交答案、发送弹幕。</p>
+      <span class="go">打开学生端 →</span>
+    </a>
+  </div>
+
+  <section class="card">
+    <h2>原主站点本地模式（推荐）</h2>
+    <p class="muted">保留原 ClassFlow 悬浮条和原教师/学生面板，只把数据层换成这个本地服务器。</p>
+    <p><a class="btn" href="/html教材/index.html?live=local&room=LOCAL01">打开原主站点本地模式</a></p>
+    <div class="warning" style="margin-bottom:0">不带 <code>?live=local</code> 的原主站点仍连接 WorkBuddy；演示本地模式请使用上面的链接。</div>
+  </section>
+
+  <section class="card">
+    <h2>使用说明</h2>
+    <ol class="muted" style="margin:0;padding-left:20px">
+      <li>终端执行 <code>node local-live/server.js</code>（默认端口 8787）。</li>
+      <li>教师打开教师端，学生打开学生端；两边课堂号必须相同。</li>
+      <li>教师发布题目后，所有学生端约 1 秒内出现；学生提交后教师端统计更新。</li>
+      <li>学生发弹幕，教师端弹幕列表约 1 秒内出现；教师可隐藏弹幕。</li>
+      <li>数据只在服务器内存，重启终端或点击“清空本课堂”即清空。</li>
+    </ol>
+    <div class="warning" style="margin-bottom:0">
+      这是<strong>本地演示</strong>，不是 WorkBuddy 云端，也不是正式提交架构；不要把它当作真实云端多设备验证。教师端没有生产级鉴权，切勿暴露到公网。
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>局域网访问地址</h2>
+    <p class="muted">学生用手机/另一台电脑访问时，不能使用 <code>127.0.0.1</code>，要使用下面的局域网地址；课堂号保持一致。</p>
+    <div id="lanList" class="links"><span class="muted">读取中…</span></div>
+  </section>
+</main>
+
+<footer class="foot">ClassFlow local demo · 仅用于课堂现场验收</footer>
+
+<script src="/local-live/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { api, byId, roomFromQuery } = window.LocalLive;
+  const room = roomFromQuery("LOCAL01");
+  const box = byId("lanList");
+
+  function linkFor(host) {
+    return location.protocol + "//" + host + "/student.html?room=" + encodeURIComponent(room);
+  }
+
+  async function loadInfo() {
+    try {
+      const info = await api("/api/info");
+      box.textContent = "";
+      const add = (label, url) => {
+        const row = document.createElement("div");
+        row.className = "link-row";
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = label;
+        const code = document.createElement("code");
+        code.textContent = url;
+        row.appendChild(tag);
+        row.appendChild(code);
+        box.appendChild(row);
+      };
+      add("本机", linkFor(location.host));
+      (info.addresses || []).forEach((ip) => add("局域网", linkFor(ip + ":" + info.port)));
+      if (!info.addresses || !info.addresses.length) {
+        const p = document.createElement("p");
+        p.className = "muted";
+        p.textContent = "没有检测到局域网 IPv4 地址；请检查网络连接。";
+        box.appendChild(p);
+      }
+    } catch (err) {
+      box.textContent = "读取地址失败：" + err.message;
+    }
+  }
+
+  loadInfo();
+})();
+</script>
+</body>
+</html>

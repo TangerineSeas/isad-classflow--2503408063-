@@ -161,7 +161,20 @@
 
 <div id="termtip" data-page-node-id="y3jnRMflV587PeJaDe8iLq"></div>
 <script src="../app.js"></script>
-<script src="../classflow-cloud.js"></script>
-<script src="../classflow.js"></script>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var localMode = params.get("live") === "local";
+  var data = document.createElement("script");
+  data.src = localMode ? "../local-live/cloud-adapter.js" : "../classflow-cloud.js";
+  data.onload = function () {
+    var app = document.createElement("script");
+    app.src = "../classflow.js";
+    document.body.appendChild(app);
+  };
+  data.onerror = function () { console.error("ClassFlow 数据层加载失败：" + data.src); };
+  document.body.appendChild(data);
+})();
+</script>
 </body>
 </html>

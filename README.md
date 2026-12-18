@@ -146,25 +146,55 @@ git commit -m "chore(data): archive 2026-12-11-DEMO01"
 
 > 不要在没有你确认的情况下把“待完成”改成“已完成”。D8 会记录哪些操作是 AI 助手在本机执行、哪些需要你本人完成。
 
-## 7. 提交前必做（个人化）
+## 7. 个人化
 
-本文与 D7/D8 使用占位符，**不要把真实学号/姓名发给 AI**；在本机运行：
+已完成个人化：姓名周爱凡、学号 2503408063、GitHub `TangerineSeas`、仓库 `https://github.com/TangerineSeas/isad-classflow--2503408063-`。
 
-```bash
-python3 tools/personalize.py \
-  --id 你的学号 \
-  --name 你的姓名 \
-  --github 你的GitHub账号
-```
-
-脚本会替换 README、D1–D8、`classflow.js` 中的占位符，并打印下一步。完成后检查：
+如需在其他环境重建，可运行：
 
 ```bash
-grep -rn "{{" *.md classflow.js 2>/dev/null
-# 应无输出（或只剩说明性示例）
+python3 tools/personalize.py --id 你的学号 --name 你的姓名 --github 你的GitHub账号
 ```
 
 然后按 D7 完成现场演示与 Issue（仓库已创建并网页上传，正式 Git push 仍待完成）。
+
+## 7.1 本地互动演示（老师验收用，非正式云架构）
+
+没有测试课堂号时，使用独立的本地演示服务器，不连接 WorkBuddy、不写生产数据：
+
+```bash
+node local-live/server.js
+```
+
+**原主站点本地模式（推荐）**：
+
+```text
+http://localhost:8787/html教材/index.html?live=local&room=LOCAL01
+```
+
+保留原 ClassFlow 悬浮条和教师/学生面板，只把数据层切到本地服务器；学生先选选项再“确认提交”，教师可“结束课堂”并查看整堂课汇总。独立教师/学生页面、局域网访问和测试方法见 [`local-live/README.md`](local-live/README.md)。
+
+> 这个模块仅用于本地验收，**不替换正式 D1–D8 的 WorkBuddy 云端架构**；它也不能证明真实云端 RLS/42501 已验证。
+
+## 7.2 独立教师端/学生端页面（WorkBuddy Cloud，验收方案 A）
+
+为验收准备的独立静态页面：
+
+```text
+/teacher/   教师端
+/student/   学生端
+```
+
+默认后端使用本机 `local-live` 的 HTTPS 隧道（没有 WorkBuddy 测试课堂时的回退），可切回 WorkBuddy Cloud。部署到 GitHub Pages 后地址为：
+
+```text
+https://<用户名>.github.io/<仓库名>/teacher/
+https://<用户名>.github.io/<仓库名>/student/
+```
+
+页面说明、限制和 mock 测试见 [`classflow-pages/README.md`](classflow-pages/README.md)。
+
+> 目前没有 WorkBuddy 测试课堂，**真实 WorkBuddy 云端发题/学生看到/答题/弹幕仍未验证**；已验证的是本地后端回退、适配层 mock 和页面 UI mock。WorkBuddy 现有三表没有结束课堂状态，本方案不包含“结束课堂”。不要把未验证写成已通过。
 
 ## 8. AI 使用声明
 

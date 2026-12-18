@@ -41,7 +41,7 @@
     githubToken: "",
     archivePromise: null,
     archive: null,
-    live: {dmStop:null, qStop:null, lastDm:0, lastQ:0, currentQ:0, dmList:[], answerKeys:{}, qMeta:{}, stats:null}
+    live: {dmStop:null, qStop:null, lastDm:0, lastQ:0, currentQ:0, dmList:[], answerKeys:{}, qMeta:{}, stats:null, endedShown:false}
   };
 
   function cloud(){ return window.ClassFlowCloud || null; }
@@ -794,6 +794,12 @@
       }
       else if(a === "liveSend") sendLive();
       else if(a === "liveBack") openTeacherPanel(liveIdentity());
+      else if(a === "endClass" && typeof cloud().endClass === "function"){
+        if(!confirm("结束本课堂？结束后学生端不能再提交答案或弹幕，并会看到课堂汇总。")) return;
+        cloud().endClass().then(function(summary){
+          showClassSummary(summary);
+        }).catch(function(err){ toast((err && err.message) || "结束课堂失败", "warn"); });
+      }
       else if(a === "archiveOpen") openArchiveModal();
       else if(a === "archivePreview"){
         ensureArchivePreview().catch(function(err){ toast((err && err.message) || "归档预览失败", "warn"); });
@@ -1243,6 +1249,7 @@
     if(!id || !hasCloud()) return;
     state.live.lastDm = 0;
     state.live.lastQ = 0;
+    state.live.endedShown = false;
     state.live.dmStop = cloud().poll(function(){
       return cloud().fetchDanmaku(state.live.lastDm).then(function(rows){
         if(!rows.length) return;
@@ -1254,6 +1261,11 @@
       });
     });
     state.live.qStop = cloud().poll(function(){
+      if(cloud().config && cloud().config.local && typeof cloud().getClassStatus === "function"){
+        cloud().getClassStatus().then(function(st){
+          if(st && st.ended) showClassEnded();
+        }).catch(function(){});
+      }
       return cloud().fetchQuestions(state.live.lastQ).then(function(rows){
         if(!rows.length) return;
         rows.forEach(function(r){ state.live.lastQ = Math.max(state.live.lastQ, r.id); });
@@ -1311,7 +1323,10 @@
       '<button type="button" class="cf-btn" data-cf-modal="livePublish">发布题目</button>' +
       '<h4 class="cf-h4">弹幕管理</h4><div id="cfLiveDmList" class="cf-live-list"><div class="cf-empty">加载中…</div></div>' +
       '<h4 class="cf-h4">已发布题目</h4><div id="cfLiveQuestionList" class="cf-live-list"><div class="cf-empty">加载中…</div></div>';
-    var foot = '<button type="button" class="cf-btn" data-cf-modal="archiveOpen">归档本堂课</button>' +
+    var endBtn = (cloud().config && cloud().config.local && typeof cloud().endClass === "function")
+      ? '<button type="button" class="cf-btn danger" data-cf-modal="endClass">结束课堂</button>' : '';
+    var foot = endBtn +
+      '<button type="button" class="cf-btn" data-cf-modal="archiveOpen">归档本堂课</button>' +
       '<button type="button" class="cf-btn ghost" data-cf-modal="close">关闭</button>';
     openModal("课堂互动 · 教师端", body, foot);
     refreshTeacherList();
@@ -1679,28 +1694,105 @@
     var text = f.value.trim();
     cloud().sendDanmaku(text).then(function(){ f.value = ""; shoot(text); f.focus(); }).catch(function(err){ toast(err.message, "warn"); });
   }
+  function showClassSummary(summary){
+    summary = summary || {};
+    var qs = Array.isArray(summary.questions) ? summary.questions : [];
+    var body = '<div class="cf-stats-head">' +
+      '<div class="cf-stats-meta">课堂学生 <b>' + (summary.totalStudents || 0) + '</b> 人 · 题目 <b>' +
+      (summary.totalQuestions || 0) + '</b> 道 · 作答 <b>' + (summary.totalAnswers || 0) +
+      '</b> 份 · 弹幕 <b>' + (summary.totalDanmaku || 0) + '</b> 条</div></div>';
+    if(!qs.length){
+      body += '<div class="cf-empty">本课堂没有已发布题目。</div>';
+    }else{
+      body += qs.map(function(q){
+        var st = q.stats || {counts: [], total: 0, correctRate: null, answers: []};
+        var opts = (q.options || []).map(function(o, i){
+          var count = st.counts[i] || 0;
+          var pct = st.total ? (count * 100 / st.total).toFixed(1) : "0.0";
+          return '<tr><td><b>' + "ABCD"[i] + '</b> ' + esc(o) +
+            (i === q.answerIndex ? ' <span class="cf-tag">正确答案</span>' : "") +
+            '</td><td>' + count + '</td><td>' + pct + '%</td></tr>';
+        }).join("");
+        var answerText = (st.answers || []).map(function(a){
+          return esc(a.nickname) + " → " + "ABCD"[a.choice];
+        }).join("；");
+        return '<div class="cf-q-row"><b>#' + q.id + " " + esc(q.stem) + "</b>" +
+          '<p class="cf-sub">提交 ' + (st.total || 0) + " 人；正确率 " +
+            (st.correctRate == null ? "暂无有效作答" : st.correctRate.toFixed(1) + "%") + "</p>" +
+          '<table class="cf-table"><thead><tr><th>选项</th><th>人数</th><th>占比</th></tr></thead><tbody>' +
+          opts + '</tbody></table>' +
+          (answerText ? '<p class="cf-sub">学生答案：' + answerText + "</p>" : "") +
+          "</div>";
+      }).join("");
+    }
+    var dm = (summary.danmaku || []).slice(-20).reverse().map(function(d){
+      return '<div class="cf-dm-row"><span class="cf-dm-nick">' + esc(d.nickname) + "</span>" +
+        '<span class="cf-dm-text">' + esc(d.text) + "</span></div>";
+    }).join("");
+    body += '<h4 class="cf-h4">弹幕摘要</h4>' +
+      (dm ? '<div class="cf-live-list">' + dm + "</div>" : '<div class="cf-empty">本课堂没有弹幕。</div>');
+    openModal("课堂汇总", body, '<button type="button" class="cf-btn ghost" data-cf-modal="close">关闭</button>');
+  }
+
+  function showClassEnded(){
+    if(state.live.endedShown) return;
+    state.live.endedShown = true;
+    var box = byId("cfLiveQuestion");
+    if(box) box.innerHTML = '<div class="cf-empty">课堂已结束，感谢参与。</div>';
+  }
+
   function showIncomingQuestion(q){
     var box = byId("cfLiveQuestion");
     if(!box) return;
     if(state.live.currentQ === q.id) return;
     state.live.currentQ = q.id;
+    state.live.endedShown = false;
     var opts = parseOptions(q.options);
-    box.innerHTML = '<div class="cf-q-stem">#' + q.id + " " + esc(q.stem) + "</div>" +
-      opts.map(function(o, i){
-        return '<button type="button" class="cf-q-opt" data-answer="' + q.id + ":" + i + '">' + "ABCD"[i] + ". " + esc(o) + "</button>";
-      }).join("");
+    var local = !!(cloud().config && cloud().config.local);
+    var selected = null;
+
+    function paint(){
+      box.innerHTML = '<div class="cf-q-stem">#' + q.id + " " + esc(q.stem) + "</div>" +
+        opts.map(function(o, i){
+          return '<button type="button" class="cf-q-opt' + (selected === i ? " picked" : "") +
+            '" data-answer="' + q.id + ":" + i + '">' + "ABCD"[i] + ". " + esc(o) + "</button>";
+        }).join("") +
+        (local ? '<div class="cf-row" style="margin-top:8px">' +
+          '<button type="button" class="cf-btn" data-answer-confirm="1"' +
+          (selected == null ? " disabled" : "") + '>确认提交</button>' +
+          '<span class="cf-sub">先选择选项，再点确认提交；确认前可改选</span></div>' : "");
+    }
+    paint();
     var mb = state.modal && state.modal.querySelector(".cf-modal-body");
     if(!mb) return;
-    mb.onclick = function(e){
-      var b = e.target.closest ? e.target.closest("[data-answer]") : null;
-      if(!b) return;
-      var parts = b.getAttribute("data-answer").split(":");
-      cloud().submitAnswer(parts[0], parts[1]).then(function(){
-        toast("已提交答案 " + "ABCD"[parseInt(parts[1], 10)]);
-        Array.prototype.forEach.call(box.querySelectorAll(".cf-q-opt"), function(x){ x.classList.remove("picked"); });
-        b.classList.add("picked");
-      }).catch(function(err){ toast(err.message, "warn"); });
-    };
+    if(local){
+      mb.onclick = function(e){
+        var opt = e.target.closest ? e.target.closest("[data-answer]") : null;
+        if(opt){
+          var parts = opt.getAttribute("data-answer").split(":");
+          selected = parseInt(parts[1], 10);
+          paint();
+          return;
+        }
+        var conf = e.target.closest ? e.target.closest("[data-answer-confirm]") : null;
+        if(!conf || selected == null) return;
+        cloud().submitAnswer(q.id, selected).then(function(){
+          toast("已提交答案 " + "ABCD"[selected]);
+          paint();
+        }).catch(function(err){ toast(err.message, "warn"); });
+      };
+    }else{
+      mb.onclick = function(e){
+        var b = e.target.closest ? e.target.closest("[data-answer]") : null;
+        if(!b) return;
+        var parts = b.getAttribute("data-answer").split(":");
+        cloud().submitAnswer(parts[0], parts[1]).then(function(){
+          toast("已提交答案 " + "ABCD"[parseInt(parts[1], 10)]);
+          Array.prototype.forEach.call(box.querySelectorAll(".cf-q-opt"), function(x){ x.classList.remove("picked"); });
+          b.classList.add("picked");
+        }).catch(function(err){ toast(err.message, "warn"); });
+      };
+    }
   }
 
   /* ---------------- 弹幕 ---------------- */
@@ -1784,7 +1876,7 @@
   }
 
   /* ---------------- 启动 ---------------- */
-  document.addEventListener("DOMContentLoaded", function(){
+  function initClassFlowPage(){
     var local = loadLocal();
     if(local) state.roster = local;
     else loadFromRepo(true).catch(function(){});
@@ -1792,7 +1884,13 @@
     if(cloud() && cloud().getIdentity()){
       cloud().ready().then(startLiveSync).catch(function(){});
     }
-  });
+  }
+  if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", initClassFlowPage);
+  }else{
+    /* 主站点 ?live=local 会动态插入 classflow.js；此时 DOMContentLoaded 可能已经触发。 */
+    initClassFlowPage();
+  }
 
   /* 供自动化检查使用 */
   window.ClassFlow = {

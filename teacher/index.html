@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClassFlow · 教师端</title>
+  <link rel="stylesheet" href="../classflow-pages/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div>
+      <h1>ClassFlow · 教师端</h1>
+      <div class="sub" id="backendSub">数据后端 · 独立教师页面</div>
+    </div>
+    <span class="badge" id="conn">未进入</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card" id="loginCard">
+    <h2>进入教师端</h2>
+    <p class="muted small">本地回退演示可用课堂号 <code>LOCAL01</code>；WorkBuddy 模式必须使用老师提供的测试课堂号，不要使用默认生产课堂。</p>
+    <div class="row">
+      <label class="field grow" style="margin:0">
+        <span>课堂号</span>
+        <input type="text" id="loginRoom" maxlength="24" autocomplete="off" placeholder="例如 TEST-2026">
+      </label>
+      <label class="field grow" style="margin:0">
+        <span>教师昵称</span>
+        <input type="text" id="teacherName" maxlength="20" placeholder="例如：张老师">
+      </label>
+      <label class="field grow" style="margin:0">
+        <span>教师口令</span>
+        <input type="password" id="teacherCode" maxlength="64" autocomplete="off" placeholder="教师口令">
+      </label>
+      <button class="btn" id="enterTeacher">进入教师端</button>
+    </div>
+    <p class="msg" id="loginMsg"></p>
+  </section>
+
+  <div id="teacherApp" hidden>
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2 style="margin:0">发布题目</h2>
+          <div class="muted small">当前课堂：<b id="whoRoom"></b> · 教师：<b id="whoName"></b></div>
+        </div>
+      </div>
+      <label class="field">
+        <span>题干</span>
+        <textarea id="stem" rows="3" maxlength="300" placeholder="例如：需求分析阶段的核心产出是什么？"></textarea>
+      </label>
+      <div class="grid" style="gap:8px">
+        <label class="field"><span>选项 A</span><input type="text" id="optA" maxlength="120" placeholder="需求规格说明书"></label>
+        <label class="field"><span>选项 B</span><input type="text" id="optB" maxlength="120" placeholder="项目计划"></label>
+        <label class="field"><span>选项 C（可不填）</span><input type="text" id="optC" maxlength="120" placeholder="测试报告"></label>
+        <label class="field"><span>选项 D（可不填）</span><input type="text" id="optD" maxlength="120" placeholder="用户手册"></label>
+      </div>
+      <label class="field" style="max-width:200px">
+        <span>正确答案</span>
+        <select id="answerIndex">
+          <option value="0">A</option>
+          <option value="1">B</option>
+          <option value="2">C</option>
+          <option value="3">D</option>
+        </select>
+      </label>
+      <div class="row">
+        <button class="btn" id="publish">发布题目</button>
+        <button class="btn secondary" id="withdraw">撤回当前题目</button>
+      </div>
+      <p class="msg" id="publishMsg"></p>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>当前题目</h2>
+        <div id="questionBox" class="muted">正在读取…</div>
+        <h3>学生答案</h3>
+        <div id="answersBox" class="muted small">正在读取…</div>
+      </section>
+
+      <section class="card">
+        <h2>弹幕管理</h2>
+        <div id="danmakuBox" class="muted">正在读取…</div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>学生端链接</h2>
+      <p class="muted small">学生打开这个链接，输入课堂号和昵称进入。教师和学生必须在同一个课堂号。</p>
+      <div id="links" class="links"><span class="muted">读取中…</span></div>
+      <p class="note" id="backendNote" style="margin-top:10px">页面通过当前配置的数据后端通信。</p>
+    </section>
+  </div>
+</main>
+
+<footer class="foot">ClassFlow · 教师端</footer>
+
+<script src="../classflow-pages/runtime-config.js"></script>
+<script src="../classflow-cloud.js"></script>
+<script src="../classflow-pages/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { esc, api, timeText, roomFromQuery, byId, setIdentity, getIdentity, checkTeacherCode, studentUrl } = window.ClassFlowLive;
+
+  const isLocal = window.ClassFlowLive.mode === "local";
+  if (isLocal) byId("backendSub").textContent = "本地演示后端 · 独立教师页面";
+  else byId("backendSub").textContent = "WorkBuddy Cloud · 独立教师页面";
+  byId("backendNote").textContent = isLocal
+    ? "页面通过本地演示后端通信；不连接 WorkBuddy。"
+    : "页面通过 WorkBuddy Cloud 通信；本页面不连接 local-live 服务器。";
+
+  let identity = getIdentity();
+  let state = null;
+  let timer = null;
+  let generation = 0;
+
+  function letter(i) { return "ABCD".charAt(i) || "?"; }
+  function setConn(text, cls) {
+    const el = byId("conn");
+    el.textContent = text;
+    el.className = "badge" + (cls ? " " + cls : "");
+  }
+  function msg(id, text, cls) {
+    const el = byId(id);
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "msg" + (cls ? " " + cls : "");
+  }
+  function renderLinks() {
+    const box = byId("links");
+    if (!box || !identity) return;
+    const url = studentUrl();
+    box.textContent = "";
+    const row = document.createElement("div");
+    row.className = "link-row";
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = "学生端";
+    const code = document.createElement("code");
+    code.textContent = url;
+    row.appendChild(tag);
+    row.appendChild(code);
+    box.appendChild(row);
+  }
+  function renderQuestion() {
+    const box = byId("questionBox");
+    const ansBox = byId("answersBox");
+    if (!state) { box.textContent = "正在读取…"; ansBox.textContent = "正在读取…"; return; }
+    if (!state.question) {
+      box.innerHTML = '<div class="muted">当前没有已发布题目。</div>';
+      ansBox.innerHTML = '<div class="muted">暂无学生答案。</div>';
+      return;
+    }
+    const q = state.question;
+    const s = state.stats || { counts: [], total: 0, valid: 0, invalid: 0, correctCount: 0, correctRate: null, answers: [] };
+    const rate = s.correctRate == null ? "暂无有效作答" : s.correctRate.toFixed(1) + "%";
+    const opts = (q.options || []).map(function (o, i) {
+      const count = s.counts[i] || 0;
+      const pct = s.valid ? (count * 100 / s.valid).toFixed(1) : "0.0";
+      return '<div class="option' + (i === q.answerIndex ? " correct" : "") + '">' +
+        '<div style="min-width:0"><b>' + letter(i) + "</b> " + esc(o) +
+          (i === q.answerIndex ? ' <span class="tag ok">正确答案</span>' : "") +
+          '<div class="bar"><i style="width:' + Math.min(100, Number(pct)) + '%"></i></div>' +
+        "</div>" +
+        '<div class="count">' + count + " 人 · " + pct + "%</div></div>";
+    }).join("");
+    box.innerHTML =
+      '<div class="question-meta">题目 #' + esc(q.id) + " · " + esc(timeText(q.createdAt)) + "</div>" +
+      '<div class="question-title">' + esc(q.stem) + "</div>" +
+      '<div class="stat-grid">' +
+        '<div class="stat"><b>' + s.total + "</b><span>提交人数</span></div>" +
+        '<div class="stat"><b>' + s.valid + "</b><span>有效作答</span></div>" +
+        '<div class="stat"><b>' + rate + "</b><span>正确率</span></div>" +
+      "</div>" +
+      '<div class="options">' + opts + "</div>" +
+      (s.invalid ? '<p class="msg err">无效选项 ' + s.invalid + " 份</p>" : "");
+
+    const rows = (s.answers || []).map(function (a) {
+      return '<div class="item"><div><span class="who">' + esc(a.nickname) + "</span> " +
+        '<span class="tag">' + letter(a.choice) + "</span></div>" +
+        '<span class="when">' + esc(timeText(a.updatedAt)) + "</span></div>";
+    }).join("");
+    ansBox.innerHTML = rows ? '<div class="list">' + rows + "</div>" : "还没有学生提交答案。";
+  }
+  function renderDanmaku() {
+    const box = byId("danmakuBox");
+    if (!state) { box.textContent = "正在读取…"; return; }
+    if (!state.danmaku.length) { box.innerHTML = '<div class="muted">还没有学生弹幕。</div>'; return; }
+    const rows = state.danmaku.slice().reverse().map(function (d) {
+      return '<div class="item' + (d.visible === false ? " hidden" : "") + '">' +
+        '<div><span class="who">' + esc(d.nickname) + "</span>" +
+          (d.visible === false ? ' <span class="tag">已隐藏</span>' : '') +
+          '<div class="text">' + esc(d.text) + "</div>" +
+          '<span class="when">' + esc(timeText(d.createdAt)) + "</span></div>" +
+        (d.visible === false ? "" : '<button class="btn secondary small" data-hide="' + esc(d.id) + '">隐藏</button>') +
+      "</div>";
+    }).join("");
+    box.innerHTML = '<div class="list">' + rows + "</div>";
+  }
+  function controlError(err) {
+    var text = '<div class="msg err">读取失败：' + esc(err && err.message ? err.message : String(err)) +
+      '（页面会自动重试；请检查测试课堂号、WorkBuddy 权限或网络）</div>';
+    byId("questionBox").innerHTML = text;
+    byId("answersBox").textContent = "读取失败";
+    byId("danmakuBox").innerHTML = text;
+  }
+  function render() {
+    renderQuestion();
+    renderDanmaku();
+  }
+  async function pollOnce() {
+    if (!identity || identity.role !== "teacher") return;
+    const gen = generation;
+    try {
+      const data = await api("/api/state?room=" + encodeURIComponent(identity.room) + "&role=teacher");
+      if (gen !== generation) return;
+      state = data;
+      render();
+      setConn("云端已连接", "");
+    } catch (err) {
+      if (gen !== generation) return;
+      setConn("连接中断", "err");
+      byId("conn").title = err.message;
+      controlError(err);
+      console.error("[ClassFlow 教师端] WorkBuddy 读取失败", err);
+    }
+    if (gen === generation) timer = setTimeout(pollOnce, window.ClassFlowLive.config.pollMs);
+  }
+  function restart() {
+    generation++;
+    if (timer) clearTimeout(timer);
+    state = null;
+    render();
+    pollOnce();
+  }
+  function showApp() {
+    byId("loginCard").hidden = true;
+    byId("teacherApp").hidden = false;
+    byId("whoRoom").textContent = identity.room;
+    byId("whoName").textContent = identity.nickname;
+    renderLinks();
+    setConn("连接中…", "");
+    restart();
+  }
+  function enterTeacher() {
+    const room = byId("loginRoom").value.trim();
+    const name = byId("teacherName").value.trim();
+    const code = byId("teacherCode").value.trim();
+    if (!room) { msg("loginMsg", "请输入课堂号", "err"); return; }
+    try {
+      if (!checkTeacherCode(code)) throw new Error("教师口令不正确");
+      setIdentity("teacher", room, name || "教师");
+      identity = getIdentity();
+      msg("loginMsg", "");
+      showApp();
+    } catch (err) {
+      msg("loginMsg", err.message, "err");
+    }
+  }
+  async function publish() {
+    if (!identity) { msg("publishMsg", "请先进入教师端", "err"); return; }
+    const stem = byId("stem").value.trim();
+    let opts = ["optA", "optB", "optC", "optD"].map(function (id) { return byId(id).value.trim(); });
+    while (opts.length > 2 && !opts[opts.length - 1]) opts.pop();
+    const answerIndex = parseInt(byId("answerIndex").value, 10);
+    if (!stem) { msg("publishMsg", "请输入题干", "err"); return; }
+    if (opts.length < 2 || opts.some(function (x) { return !x; })) {
+      msg("publishMsg", "请连续填写至少 2 个选项", "err"); return;
+    }
+    if (answerIndex >= opts.length) {
+      msg("publishMsg", "正确答案必须指向已填写的选项", "err"); return;
+    }
+    try {
+      await api("/api/publish", { room: identity.room, stem: stem, options: opts, answerIndex: answerIndex });
+      byId("stem").value = "";
+      ["optA", "optB", "optC", "optD"].forEach(function (id) { byId(id).value = ""; });
+      byId("answerIndex").value = "0";
+      msg("publishMsg", "已发布到 WorkBuddy Cloud", "ok");
+      restart();
+    } catch (err) {
+      msg("publishMsg", err.message, "err");
+    }
+  }
+  async function withdraw() {
+    if (!state || !state.question) { msg("publishMsg", "当前没有可撤回的题目", "err"); return; }
+    if (!confirm("撤回当前题目？学生端将不再显示这道题。")) return;
+    try {
+      await api("/api/withdraw", { room: identity.room });
+      msg("publishMsg", "已撤回", "ok");
+      restart();
+    } catch (err) { msg("publishMsg", err.message, "err"); }
+  }
+  async function hideDanmaku(id) {
+    try {
+      await api("/api/danmaku/hide", { room: identity.room, id: parseInt(id, 10) });
+      restart();
+    } catch (err) { msg("publishMsg", err.message, "err"); }
+  }
+
+  byId("enterTeacher").addEventListener("click", enterTeacher);
+  byId("publish").addEventListener("click", publish);
+  byId("withdraw").addEventListener("click", withdraw);
+  byId("loginRoom").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); enterTeacher(); }
+  });
+  byId("teacherCode").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); enterTeacher(); }
+  });
+  byId("danmakuBox").addEventListener("click", function (e) {
+    const b = e.target.closest ? e.target.closest("[data-hide]") : null;
+    if (b) hideDanmaku(b.getAttribute("data-hide"));
+  });
+
+  const qRoom = roomFromQuery("");
+  if (qRoom) byId("loginRoom").value = qRoom;
+  if (!identity || identity.role !== "teacher") {
+    setConn("未进入", "");
+    render();
+  } else {
+    showApp();
+  }
+})();
+</script>
+</body>
+</html>

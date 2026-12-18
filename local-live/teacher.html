@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本地课堂 · 教师端</title>
+  <link rel="stylesheet" href="/local-live/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div>
+      <h1>本地课堂 · 教师端</h1>
+      <div class="sub">发题 / 看答案 / 看弹幕 · 仅本地演示</div>
+    </div>
+    <span class="badge" id="conn">连接中…</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <div class="row">
+      <label class="field grow" style="margin:0">
+        <span>课堂号（教师和学生必须一致）</span>
+        <input type="text" id="room" value="LOCAL01" maxlength="24">
+      </label>
+      <button class="btn" id="applyRoom">切换课堂</button>
+      <button class="btn secondary" id="reset">清空本课堂</button>
+    </div>
+    <p class="muted small" style="margin:8px 0 0">数据仅在服务器内存；清空或重启服务器后丢失。教师端无生产级鉴权，仅供本地演示。</p>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>发布题目</h2>
+      <label class="field">
+        <span>题干</span>
+        <textarea id="stem" rows="3" maxlength="300" placeholder="例如：需求分析阶段的核心产出是什么？"></textarea>
+      </label>
+      <div class="grid" style="gap:8px">
+        <label class="field"><span>选项 A</span><input type="text" id="optA" maxlength="120" placeholder="需求规格说明书"></label>
+        <label class="field"><span>选项 B</span><input type="text" id="optB" maxlength="120" placeholder="项目计划"></label>
+        <label class="field"><span>选项 C（可不填）</span><input type="text" id="optC" maxlength="120" placeholder="测试报告"></label>
+        <label class="field"><span>选项 D（可不填）</span><input type="text" id="optD" maxlength="120" placeholder="用户手册"></label>
+      </div>
+      <label class="field" style="max-width:200px">
+        <span>正确答案</span>
+        <select id="answerIndex">
+          <option value="0">A</option>
+          <option value="1">B</option>
+          <option value="2">C</option>
+          <option value="3">D</option>
+        </select>
+      </label>
+      <div class="row">
+        <button class="btn" id="publish">发布题目</button>
+        <button class="btn secondary" id="withdraw">撤回当前题目</button>
+        <button class="btn danger" id="endClass">结束课堂</button>
+      </div>
+      <p class="msg" id="publishMsg"></p>
+    </section>
+
+    <section class="card">
+      <h2>当前题目 / 学生作答</h2>
+      <div id="questionBox" class="muted">正在读取…</div>
+      <h3>在线学生 <span class="tag" id="onlineTag">0</span></h3>
+      <div id="onlineBox" class="muted small">暂无学生在线</div>
+    </section>
+  </div>
+
+  <section class="card" id="summaryCard" hidden>
+    <h2>课堂汇总</h2>
+    <div id="summaryBox"></div>
+  </section>
+
+  <section class="card">
+    <h2>弹幕管理</h2>
+    <div id="danmakuBox" class="muted">正在读取…</div>
+  </section>
+
+  <section class="card">
+    <h2>学生端链接</h2>
+    <p class="muted small">本机地址只能在这台电脑使用；手机/另一台电脑必须使用局域网地址，且连接同一个 Wi‑Fi。</p>
+    <div id="links" class="links"><span class="muted">读取中…</span></div>
+  </section>
+</main>
+
+<footer class="foot">ClassFlow local demo · 教师端</footer>
+
+<script src="/local-live/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { esc, api, timeText, roomFromQuery, byId } = window.LocalLive;
+
+  let room = roomFromQuery("LOCAL01");
+  let state = null;
+  let timer = null;
+  let generation = 0;
+  let info = null;
+
+  function letter(i) { return "ABCD".charAt(i) || "?"; }
+  function setConn(text, cls) {
+    const el = byId("conn");
+    el.textContent = text;
+    el.className = "badge" + (cls ? " " + cls : "");
+  }
+  function msg(text, cls) {
+    const el = byId("publishMsg");
+    el.textContent = text || "";
+    el.className = "msg" + (cls ? " " + cls : "");
+  }
+  function queryState() {
+    return "/api/state?room=" + encodeURIComponent(room) + "&role=teacher";
+  }
+
+  function studentLink(host) {
+    return location.protocol + "//" + host + "/student.html?room=" + encodeURIComponent(room);
+  }
+
+  function renderLinks() {
+    const box = byId("links");
+    if (!box) return;
+    box.textContent = "";
+    const add = (label, url) => {
+      const row = document.createElement("div");
+      row.className = "link-row";
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = label;
+      const code = document.createElement("code");
+      code.textContent = url;
+      row.appendChild(tag);
+      row.appendChild(code);
+      box.appendChild(row);
+    };
+    if (info) {
+      (info.addresses || []).forEach((ip) => add("局域网", studentLink(ip + ":" + info.port)));
+      if (!info.addresses || !info.addresses.length) {
+        const p = document.createElement("p");
+        p.className = "muted";
+        p.textContent = "没有检测到局域网 IPv4 地址，请检查 Wi‑Fi。";
+        box.appendChild(p);
+      }
+    }
+    add("本机", studentLink(location.host));
+  }
+
+  function renderSummary() {
+    const box = byId("summaryBox");
+    const s = state && state.summary;
+    if (!s) { box.textContent = "暂无汇总"; return; }
+    const qs = (s.questions || []).map((q) => {
+      const st = q.stats || { counts: [], total: 0, correctRate: null, answers: [] };
+      const opts = (q.options || []).map((o, i) => {
+        const count = st.counts[i] || 0;
+        const pct = st.valid ? (count * 100 / st.valid).toFixed(1) : "0.0";
+        return '<div class="option' + (i === q.answerIndex ? " correct" : "") + '">' +
+          '<div><b>' + letter(i) + "</b> " + esc(o) +
+          (i === q.answerIndex ? ' <span class="tag ok">正确答案</span>' : "") +
+          '<div class="bar"><i style="width:' + Math.min(100, Number(pct)) + '%"></i></div></div>' +
+          '<div class="count">' + count + " 人 · " + pct + "%</div></div>";
+      }).join("");
+      const answers = (st.answers || []).map((a) => esc(a.nickname) + " → " + letter(a.choice)).join("；");
+      return '<div class="item" style="display:block"><div class="who">题目 #' + esc(q.id) + " " + esc(q.stem) + "</div>" +
+        '<div class="stat-grid"><div class="stat"><b>' + (st.total || 0) + "</b><span>提交人数</span></div>" +
+        '<div class="stat"><b>' + (st.correctRate == null ? "—" : st.correctRate.toFixed(1) + "%") + "</b><span>正确率</span></div>" +
+        '<div class="stat"><b>' + (st.valid || 0) + "</b><span>有效作答</span></div></div>" +
+        '<div class="options">' + opts + "</div>" +
+        (answers ? '<p class="muted small">学生答案：' + answers + "</p>" : "") + "</div>";
+    }).join("");
+    const dms = (s.danmaku || []).map((d) => '<div class="item"><div><span class="who">' + esc(d.nickname) +
+      '</span><div class="text">' + esc(d.text) + '</div></div></div>').join("");
+    box.innerHTML = '<div class="stat-grid">' +
+      '<div class="stat"><b>' + (s.totalStudents || 0) + '</b><span>学生人数</span></div>' +
+      '<div class="stat"><b>' + (s.totalQuestions || 0) + '</b><span>题目数</span></div>' +
+      '<div class="stat"><b>' + (s.totalAnswers || 0) + '</b><span>作答份数</span></div>' +
+      '<div class="stat"><b>' + (s.totalDanmaku || 0) + '</b><span>弹幕数</span></div></div>' +
+      (qs || '<div class="muted">本课堂没有题目。</div>') +
+      '<h3>弹幕</h3>' + (dms || '<div class="muted">本课堂没有弹幕。</div>');
+  }
+
+  function renderQuestion() {
+    const box = byId("questionBox");
+    if (!state) { box.textContent = "正在读取…"; return; }
+    if (state.ended) {
+      box.innerHTML = '<div class="muted">课堂已结束，学生端不能再提交。下方是课堂汇总。</div>';
+      return;
+    }
+    if (!state.question) {
+      box.innerHTML = '<div class="muted">当前没有已发布题目。发布后，所有学生端约 1 秒内看到。</div>';
+      return;
+    }
+    const q = state.question;
+    const s = state.stats || { counts: [], total: 0, valid: 0, invalid: 0, correctCount: 0, correctRate: null, answers: [] };
+    const rate = s.correctRate == null ? "暂无有效作答" : s.correctRate.toFixed(1) + "%";
+    const opts = q.options.map((o, i) => {
+      const count = s.counts[i] || 0;
+      const pct = s.valid ? (count * 100 / s.valid).toFixed(1) : "0.0";
+      return '<div class="option' + (i === q.answerIndex ? " correct" : "") + '">' +
+        '<div style="min-width:0"><b>' + letter(i) + "</b> " + esc(o) +
+          (i === q.answerIndex ? ' <span class="tag ok">正确答案</span>' : "") +
+          '<div class="bar"><i style="width:' + Math.min(100, Number(pct)) + '%"></i></div>' +
+        "</div>" +
+        '<div class="count">' + count + " 人 · " + pct + "%</div></div>";
+    }).join("");
+    const rows = (s.answers || []).map((a) =>
+      '<div class="item"><div><span class="who">' + esc(a.nickname) + '</span> ' +
+      '<span class="tag">' + letter(a.choice) + "</span></div>" +
+      '<span class="when">' + esc(timeText(a.updatedAt ? new Date(a.updatedAt).toISOString() : "")) + "</span></div>"
+    ).join("");
+    box.innerHTML =
+      '<div class="question-meta">题目 #' + esc(q.id) + " · " + esc(timeText(q.createdAt)) + "</div>" +
+      '<div class="question-title">' + esc(q.stem) + "</div>" +
+      '<div class="stat-grid">' +
+        '<div class="stat"><b>' + s.total + "</b><span>提交人数</span></div>" +
+        '<div class="stat"><b>' + s.valid + "</b><span>有效作答</span></div>" +
+        '<div class="stat"><b>' + rate + "</b><span>正确率</span></div>" +
+      "</div>" +
+      '<div class="options">' + opts + "</div>" +
+      (s.invalid ? '<p class="msg err">无效选项 ' + s.invalid + " 份</p>" : "") +
+      '<h3>学生答案</h3>' +
+      (rows ? '<div class="list">' + rows + "</div>" : '<div class="muted">还没有学生提交答案。</div>');
+  }
+
+  function renderDanmaku() {
+    const box = byId("danmakuBox");
+    if (!state) { box.textContent = "正在读取…"; return; }
+    if (!state.danmaku.length) {
+      box.innerHTML = '<div class="muted">还没有学生弹幕。</div>';
+      return;
+    }
+    const rows = state.danmaku.slice().reverse().map((d) =>
+      '<div class="item' + (d.visible === false ? " hidden" : "") + '">' +
+        '<div><span class="who">' + esc(d.nickname) + "</span>" +
+          (d.visible === false ? ' <span class="tag">已隐藏</span>' : '') +
+          '<div class="text">' + esc(d.text) + "</div>" +
+          '<span class="when">' + esc(timeText(d.createdAt)) + "</span></div>" +
+        (d.visible === false ? "" : '<button class="btn secondary small" data-hide="' + esc(d.id) + '">隐藏</button>') +
+      "</div>"
+    ).join("");
+    box.innerHTML = '<div class="list">' + rows + "</div>";
+  }
+
+  function renderOnline() {
+    const online = (state && state.online) || [];
+    byId("onlineTag").textContent = String(online.length);
+    const box = byId("onlineBox");
+    box.textContent = online.length ? online.join("、") : "暂无学生在线";
+  }
+
+  function render() {
+    const ended = !!(state && state.ended);
+    byId("summaryCard").hidden = !ended;
+    if (ended) renderSummary();
+    byId("publish").disabled = ended;
+    byId("withdraw").disabled = ended || !(state && state.question);
+    byId("endClass").disabled = ended;
+    renderQuestion();
+    renderDanmaku();
+    renderOnline();
+  }
+
+  async function pollOnce() {
+    const gen = generation;
+    try {
+      const data = await api(queryState());
+      if (gen !== generation) return;
+      state = data;
+      render();
+      setConn("已连接", "");
+    } catch (err) {
+      if (gen !== generation) return;
+      setConn("连接中断", "err");
+      byId("conn").title = err.message;
+    }
+    if (gen === generation) {
+      timer = setTimeout(pollOnce, 1000);
+    }
+  }
+
+  function restart() {
+    generation++;
+    if (timer) clearTimeout(timer);
+    state = null;
+    render();
+    pollOnce();
+  }
+
+  async function publish() {
+    const stem = byId("stem").value.trim();
+    let opts = ["optA", "optB", "optC", "optD"].map((id) => byId(id).value.trim());
+    while (opts.length > 2 && !opts[opts.length - 1]) opts.pop();
+    const answerIndex = parseInt(byId("answerIndex").value, 10);
+    if (!stem) { msg("请输入题干", "err"); return; }
+    if (opts.length < 2 || opts.some((x) => !x)) { msg("请连续填写至少 2 个选项", "err"); return; }
+    if (answerIndex >= opts.length) { msg("正确答案必须指向已填写的选项", "err"); return; }
+    try {
+      await api("/api/publish", { room, stem, options: opts, answerIndex });
+      byId("stem").value = "";
+      ["optA", "optB", "optC", "optD"].forEach((id) => { byId(id).value = ""; });
+      byId("answerIndex").value = "0";
+      msg("已发布，所有学生端会在约 1 秒内看到", "ok");
+      restart();
+    } catch (err) {
+      msg(err.message, "err");
+    }
+  }
+
+  async function withdraw() {
+    if (!state || !state.question) { msg("当前没有可撤回的题目", "err"); return; }
+    if (!confirm("撤回当前题目？学生端将不再显示这道题。")) return;
+    try {
+      await api("/api/withdraw", { room });
+      msg("已撤回", "ok");
+      restart();
+    } catch (err) { msg(err.message, "err"); }
+  }
+
+  async function endClass() {
+    if (!state || state.ended) { msg("课堂已经结束", "ok"); return; }
+    if (!confirm("结束本课堂？结束后学生端不能再提交答案或弹幕，并会显示课堂汇总。")) return;
+    try {
+      const res = await api("/api/end", { room });
+      msg("课堂已结束，汇总已生成", "ok");
+      state = res.state || state;
+      render();
+    } catch (err) { msg(err.message, "err"); }
+  }
+
+  async function resetRoom() {
+    if (!confirm("清空本课堂的题目、答案、弹幕和在线记录？此操作不可撤销。")) return;
+    try {
+      await api("/api/reset", { room });
+      msg("本课堂已清空", "ok");
+      if (byId("publishMsg")) byId("publishMsg").textContent = "本课堂已清空";
+      byId("stem").value = "";
+      ["optA", "optB", "optC", "optD"].forEach((id) => { byId(id).value = ""; });
+      restart();
+    } catch (err) { msg(err.message, "err"); }
+  }
+
+  async function hideDanmaku(id) {
+    try {
+      await api("/api/danmaku/hide", { room, id: parseInt(id, 10) });
+      restart();
+    } catch (err) { msg(err.message, "err"); }
+  }
+
+  byId("applyRoom").addEventListener("click", () => {
+    const next = byId("room").value.trim() || "LOCAL01";
+    if (!/^[0-9A-Za-z_\-\u4e00-\u9fa5]{1,24}$/.test(next)) {
+      msg("课堂号只能包含字母、数字、中文、下划线或短横线，最长 24 位", "err");
+      return;
+    }
+    room = next;
+    msg("已切换课堂：" + room, "ok");
+    renderLinks();
+    restart();
+  });
+  byId("publish").addEventListener("click", publish);
+  byId("withdraw").addEventListener("click", withdraw);
+  byId("endClass").addEventListener("click", endClass);
+  byId("reset").addEventListener("click", resetRoom);
+  byId("danmakuBox").addEventListener("click", (e) => {
+    const b = e.target.closest ? e.target.closest("[data-hide]") : null;
+    if (b) hideDanmaku(b.getAttribute("data-hide"));
+  });
+
+  byId("room").value = room;
+  fetch("/api/info").then((r) => r.json()).then((data) => {
+    info = data;
+    renderLinks();
+  }).catch(() => { renderLinks(); });
+  render();
+  restart();
+})();
+</script>
+</body>
+</html>

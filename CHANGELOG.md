@@ -3,6 +3,100 @@
 > 格式：每次改动记录**改动文件 / 改动原因 / 验证命令 / 验证结果**四要素。
 > 版本号遵循语义化版本。提交 hash 来自本机 `git log`；未 push 到 GitHub 前，hash 只在本地有效。
 
+## [1.7.0] - 2026-12-18
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `teacher/index.html` | 独立教师页面：教师口令/课堂号进入、发题、看当前题统计与答案、看/隐藏弹幕、撤回、学生链接 |
+| `student/index.html` | 独立学生页面：加入课堂、看题、先选择再确认提交、发弹幕 |
+| `classflow-pages/common.js` | WorkBuddy Cloud 适配层：session 身份、状态/统计映射、发题/答题/弹幕/隐藏/撤回 |
+| `classflow-pages/style.css` | 页面样式 |
+| `classflow-pages/README.md` | A 方案部署、限制、未验证清单 |
+| `classflow-pages/runtime-config.js` | 临时回退配置：默认本地演示后端 HTTPS 隧道 |
+| `classflow-pages/test/common.test.js` | 10 项适配层 mock 测试（非真实 WorkBuddy） |
+| `classflow-pages/test/pages-ui.test.js` | 4 项页面 UI mock 测试（真实云脚本被拦截，非真实 WorkBuddy） |
+| `classflow-pages/test/local-fallback-ui.test.js` | 4 项本地后端回退 UI 测试（不连接 WorkBuddy） |
+
+### 改动原因
+
+验收老师要求把教师端、学生端分为独立 GitHub Pages 前端，并以 WorkBuddy Cloud 作为通信后端。按方案 A 增加 `/teacher/`、`/student/` 两个静态页面。由于确认没有 WorkBuddy 测试课堂，无法验证 WorkBuddy 通信；增加不依赖 WorkBuddy 的本地后端回退模式（HTTPS 隧道），页面默认走本地后端，WorkBuddy 保留为 `?backend=workbuddy` 可选。根据后续确认，不做“结束课堂”。
+
+### 验证命令
+
+```bash
+node --check classflow-pages/common.js
+node classflow-pages/test/common.test.js
+node classflow-pages/test/pages-ui.test.js
+node classflow-pages/test/local-fallback-ui.test.js
+```
+
+### 验证结果
+
+- WorkBuddy SDK 可从本地静态预览初始化（`ClassFlowCloud.ready()` 返回 READY；未读取/写入任何云端表）；
+- 页面读取失败时会把错误显示在“当前题目/弹幕”卡片，不再只停留在“正在读取…”；
+- 适配层 mock：10 项通过（空课堂号、教师口令、发题、学生看不到答案键、统计、改选、弹幕、隐藏、拒绝结束接口、退出后拒绝读取）；
+- 页面 UI mock：4 项通过（教师登录/发题、学生加入/看到、学生选择后确认提交、学生链接指向 `/student/`）；
+- 页面静态加载：教师端/学生端在本地静态服务器返回正常；
+- 本地后端回退 UI：4 项通过（真实 local-live API，通过本地/HTTPS 隧道）；
+- **真实 WorkBuddy 云端：未验证**（没有测试课堂号，未向生产数据写入）。
+
+### 说明
+
+- 当前没有测试课堂，不能声称“教师发题 → 学生端看到”已在云端通过；
+- 不做结束课堂：WorkBuddy 现有三表没有课堂结束状态；
+- 仍待测试：教师口令 + 测试课堂、题目/答卷/弹幕的云端 RLS、两个真实设备；
+- 教师口令仍是前端校验，不是服务端鉴权；不要把 PAT/密钥写进前端。
+
+## [1.6.0] - 2026-12-18
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `local-live/teacher.html` | 教师端：发布题目、查看学生答案与统计、查看/隐藏弹幕、撤回、结束课堂并显示汇总、清空、学生链接 |
+| `local-live/student.html` | 学生端：加入课堂、查看题目、选择后确认提交、发送弹幕、显示课堂结束 |
+| `local-live/cloud-adapter.js` | 主站点 `?live=local` 的 ClassFlowCloud 适配器 |
+| `local-live/index.html` | 本地演示入口与局域网地址 |
+| `html教材/index.html` | 按 `?live=local` 动态加载本地适配器/原云端脚本 |
+| `classflow.js` | 兼容动态加载：DOM 已就绪时立即初始化 ClassFlow |
+| `local-live/server.js` | Node 原生 HTTP 本地互动服务器；内存课堂状态；同源托管原主站点静态文件；打印本地模式地址 |
+| `local-live/test/main-ui.test.js` | 4 项原主站点本地模式双 Chrome 测试 |
+| `local-live/common.js`、`local-live/style.css` | 页面公共工具与样式 |
+| `local-live/test/api.test.js` | 28 项 API 集成断言（含结束课堂/汇总） |
+| `local-live/test/ui.test.js` | 4 项双 Chrome 界面测试（含确认选择、结束课堂） |
+| `local-live/README.md` | 启动、使用、局域网、测试与限制说明 |
+
+### 改动原因
+
+老师要求本地虚拟服务器演示；没有测试课堂号时，不能使用真实 WorkBuddy 生产数据。新增独立的本地演示模块，并支持原主站点通过 `?live=local` 切换本地适配器；教师端发布题目后所有学生端约 1 秒内看到；学生答案/弹幕教师端能看到。该模块不连接 WorkBuddy、不写生产数据、不替换正式 D1–D8 架构。
+
+### 验证命令
+
+```bash
+node --check local-live/server.js
+node --check local-live/common.js
+node local-live/test/api.test.js
+node local-live/test/ui.test.js
+node local-live/test/main-ui.test.js
+```
+
+### 验证结果
+
+- API 测试：28 项通过（发题、学生看到、答案键隔离、答题/改选、统计、弹幕、隐藏、撤回、结束课堂/汇总、课堂隔离、重置、非法请求）；
+- UI 独立页面测试：4 项通过（发题→学生看到、答题→教师看到、弹幕→教师看到、结束课堂→汇总/学生结束）；
+- 原主站点本地模式测试：4 项通过（`?live=local` 下同样的四条链路）；
+- 学生端状态中不包含答案键，教师端包含统计和答案；
+- 学生选择后必须先点“确认提交”；确认前可改选；教师“结束课堂”后学生端显示结束，教师端立即看到整堂课汇总。
+
+### 说明
+
+- 本地演示模块仅用于老师现场验收，**不是正式云端架构**；
+- 原主站点本地模式地址：`http://localhost:8787/html教材/index.html?live=local&room=LOCAL01`；
+- 数据只在内存，重启即清空；无生产级鉴权；
+- 真实云端 RLS/42501、真实多设备云端同步仍需测试课堂号验证。
+
 ## [1.5.0] - 2026-12-18
 
 ### 改动文件
