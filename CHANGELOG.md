@@ -288,7 +288,7 @@ node --check /tmp/baseline-classflow-cloud.js
 
 ### 待办（2026-12-18）
 
-- [ ] GitHub push、现场演示、Issue 提交（必须学生本人完成）
-- [ ] D8 完整原始 Web 导出（4 张关键截图已补，非完整）
+- [x] 已通过 GitHub 网页上传 100 个文件（`96120f6` 及后续状态更新）；**正式 git push、现场演示、Issue 仍待完成**
+- [x] D8 4 张关键 Web 截图已补；完整导出仍待补（非完整）
 - [ ] 真实 PAT 上传、真实云端 RLS/42501、Edge、File System Access 真目录（待验证）
 - [ ] 演示时间/地点/验证人（待填）
