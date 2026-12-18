@@ -1,0 +1,56 @@
+{
+  "classroomId": "2026-12-11-DEMO01",
+  "roomCode": "DEMO01",
+  "title": "ClassFlow 归档演示课",
+  "teacher": "测试教师",
+  "startedAt": "2026-12-11T19:00:00+08:00",
+  "endedAt": "2026-12-11T19:45:00+08:00",
+  "generatedAt": "2026-12-11T19:46:00+08:00",
+  "markedAt": "2026-12-11T19:40:00+08:00",
+  "roster": [
+    { "序号": 1, "学号": "9900000001", "姓名": "张三", "专业": "档案学", "状态": "正常", "备注": "" },
+    { "序号": 2, "学号": "9900000002", "姓名": "李四", "专业": "图书馆学", "状态": "缺勤", "备注": "病假已报备" },
+    { "序号": 3, "学号": "9900000003", "姓名": "王五", "专业": "档案学", "状态": "迟到", "备注": "迟到 8 分钟" },
+    { "序号": 4, "学号": "9900000004", "姓名": "赵六", "专业": "", "状态": "请假", "备注": "" },
+    { "序号": 5, "学号": "9900000005", "姓名": "钱七", "专业": "信息管理与信息系统", "状态": "正常", "备注": "" },
+    { "序号": 6, "学号": "9900000006", "姓名": "孙八", "专业": "档案学", "状态": "正常", "备注": "" }
+  ],
+  "danmaku": [
+    { "id": 101, "nickname": "张三", "content": "老师，需求规格说明书和项目计划有什么区别？", "visible": true, "created_at": "2026-12-11T19:05:00+08:00" },
+    { "id": 102, "nickname": "李四", "content": "这题我选 B", "visible": true, "created_at": "2026-12-11T19:08:00+08:00" },
+    { "id": 103, "nickname": "王五", "content": "希望能再讲一遍用例关系", "visible": true, "created_at": "2026-12-11T19:12:00+08:00" },
+    { "id": 104, "nickname": "赵六", "content": "签到", "visible": false, "created_at": "2026-12-11T19:15:00+08:00" },
+    { "id": 105, "nickname": "钱七", "content": "已提交", "visible": true, "created_at": "2026-12-11T19:20:00+08:00" }
+  ],
+  "questions": [
+    {
+      "id": 12,
+      "stem": "需求分析阶段的核心产出是什么？",
+      "options": ["需求规格说明书", "项目计划", "测试报告", "用户手册"],
+      "answer_index": 0,
+      "published": true,
+      "created_at": "2026-12-11T19:10:00+08:00"
+    },
+    {
+      "id": 13,
+      "stem": "以下哪一项属于非功能需求？",
+      "options": ["登录功能", "响应时间不超过 2 秒", "名单导入", "弹幕发送"],
+      "answer_index": 1,
+      "published": false,
+      "created_at": "2026-12-11T19:25:00+08:00"
+    }
+  ],
+  "answers": [
+    { "id": 201, "question_id": 12, "display_name": "张三", "choice": 0, "created_at": "2026-12-11T19:11:00+08:00" },
+    { "id": 202, "question_id": 12, "display_name": "李四", "choice": 0, "created_at": "2026-12-11T19:11:10+08:00" },
+    { "id": 203, "question_id": 12, "display_name": "王五", "choice": 1, "created_at": "2026-12-11T19:11:20+08:00" },
+    { "id": 204, "question_id": 12, "display_name": "赵六", "choice": 2, "created_at": "2026-12-11T19:11:30+08:00" },
+    { "id": 205, "question_id": 12, "display_name": "钱七", "choice": 0, "created_at": "2026-12-11T19:11:40+08:00" },
+    { "id": 206, "question_id": 12, "display_name": "孙八", "choice": 3, "created_at": "2026-12-11T19:11:50+08:00" },
+    { "id": 207, "question_id": 13, "display_name": "张三", "choice": 1, "created_at": "2026-12-11T19:26:00+08:00" },
+    { "id": 208, "question_id": 13, "display_name": "李四", "choice": 1, "created_at": "2026-12-11T19:26:10+08:00" },
+    { "id": 209, "question_id": 13, "display_name": "王五", "choice": 2, "created_at": "2026-12-11T19:26:20+08:00" },
+    { "id": 210, "question_id": 13, "display_name": "赵六", "choice": 0, "created_at": "2026-12-11T19:26:30+08:00" },
+    { "id": 211, "question_id": 12, "display_name": "张三", "choice": 3, "created_at": "2026-12-11T19:30:00+08:00" }
+  ]
+}

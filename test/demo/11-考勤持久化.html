@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>考勤持久化 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>考勤状态持久化（v1.0 原功能回归）</h2>
+<p class="cf-sub">第一次加载：标记第 1 位学生为“缺勤” → 刷新；第二次加载：从 localStorage 读取，状态仍为“缺勤”。</p>
+<script>
+/* 只写入虚构名单；verify=1 时不再重置，用于检查刷新后的持久化 */
+if(!/[?&]verify=1/.test(location.search)){
+  localStorage.setItem("isad_classflow_roster_v1", JSON.stringify({
+    课程: "信息系统分析与设计",
+    更新时间: "2026-12-11 19:40:00",
+    学生: [
+      {序号:1, 学号:"9900000001", 姓名:"张三", 专业:"档案学", 状态:"正常", 备注:""},
+      {序号:2, 学号:"9900000002", 姓名:"李四", 专业:"图书馆学", 状态:"正常", 备注:""}
+    ]
+  }));
+}
+</script>
+<script src="../../classflow-cloud.js"></script>
+<script src="../../classflow.js"></script>
+<script>
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var verify = /[?&]verify=1/.test(location.search);
+      if(verify){
+        var roster = window.ClassFlow && window.ClassFlow.getRoster();
+        var first = roster && roster.学生 && roster.学生[0];
+        if(!first){ document.title = "FAIL: 刷新后名单为空"; return; }
+        if(first.状态 !== "缺勤"){ document.title = "FAIL: 刷新后状态=" + first.状态; return; }
+        document.title = "OK: 刷新后仍为缺勤";
+        return;
+      }
+      var tools = document.getElementById("cfTools");
+      if(tools) tools.hidden = false;
+      var rosterBtn = document.querySelector('.cf-tool[data-cf="roster"]');
+      if(!rosterBtn){ document.title = "FAIL: 找不到名单按钮"; return; }
+      rosterBtn.click();
+      setTimeout(function(){
+        var sel = document.querySelector('[data-status="0"]');
+        if(!sel){ document.title = "FAIL: 找不到状态选择框"; return; }
+        sel.value = "缺勤";
+        sel.dispatchEvent(new Event("change", {bubbles:true}));
+        setTimeout(function(){
+          var raw = localStorage.getItem("isad_classflow_roster_v1");
+          var data = raw ? JSON.parse(raw) : null;
+          if(!data || data.学生[0].状态 !== "缺勤"){ document.title = "FAIL: localStorage 未写入缺勤"; return; }
+          location.href = location.pathname + "?verify=1";
+        }, 400);
+      }, 500);
+    } catch(e){ document.title = "FAIL: " + e.message; }
+  }, 800);
+});
+</script>
+</body></html>

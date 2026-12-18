@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A5 课堂数据归档 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>A5 课堂数据归档 · 自动演示页</h2>
+<p class="cf-sub">使用本地 stub 云端数据与虚构名单，仅验证“读取 → 脱敏 → 预览”流程，不写生产数据、不需要 PAT；加 <code>?real=1</code> 放行真实归档包下载。</p>
+
+<script>
+/* 虚构名单：9900000001 等均为测试数据，不对应真实学生 */
+localStorage.setItem("isad_classflow_roster_v1", JSON.stringify({
+  课程: "信息系统分析与设计",
+  更新时间: "2026-12-11 19:40:00",
+  学生: [
+    {序号:1, 学号:"9900000001", 姓名:"张三", 专业:"档案学", 状态:"正常", 备注:""},
+    {序号:2, 学号:"9900000002", 姓名:"李四", 专业:"图书馆学", 状态:"缺勤", 备注:"病假已报备"},
+    {序号:3, 学号:"9900000003", 姓名:"王五", 专业:"档案学", 状态:"迟到", 备注:"迟到 8 分钟"},
+    {序号:4, 学号:"9900000004", 姓名:"赵六", 专业:"", 状态:"请假", 备注:""},
+    {序号:5, 学号:"9900000005", 姓名:"钱七", 专业:"信息管理与信息系统", 状态:"正常", 备注:""},
+    {序号:6, 学号:"9900000006", 姓名:"孙八", 专业:"档案学", 状态:"正常", 备注:""}
+  ]
+}));
+
+(function(){
+  var identity = {role:"teacher", room:"DEMO01", nickname:"测试教师"};
+  var questions = [
+    {id:12, room:"DEMO01", stem:"需求分析阶段的核心产出是什么？",
+      options: JSON.stringify(["需求规格说明书","项目计划","测试报告","用户手册"]),
+      published:true, created_at:"2026-12-11T19:10:00+08:00"},
+    {id:13, room:"DEMO01", stem:"以下哪一项属于非功能需求？",
+      options: JSON.stringify(["登录功能","响应时间不超过 2 秒","名单导入","弹幕发送"]),
+      published:false, created_at:"2026-12-11T19:25:00+08:00"}
+  ];
+  var danmaku = [
+    {id:101, nickname:"张三", content:"老师，需求规格说明书和项目计划有什么区别？", visible:true, created_at:"2026-12-11T19:05:00+08:00"},
+    {id:102, nickname:"李四", content:"这题我选 B", visible:true, created_at:"2026-12-11T19:08:00+08:00"},
+    {id:103, nickname:"王五", content:"希望能再讲一遍用例关系", visible:true, created_at:"2026-12-11T19:12:00+08:00"},
+    {id:104, nickname:"赵六", content:"签到", visible:false, created_at:"2026-12-11T19:15:00+08:00"},
+    {id:105, nickname:"钱七", content:"已提交", visible:true, created_at:"2026-12-11T19:20:00+08:00"}
+  ];
+  var answers = [
+    {id:201, question_id:12, display_name:"张三", choice:0, created_at:"2026-12-11T19:11:00+08:00"},
+    {id:202, question_id:12, display_name:"李四", choice:0, created_at:"2026-12-11T19:11:10+08:00"},
+    {id:203, question_id:12, display_name:"王五", choice:1, created_at:"2026-12-11T19:11:20+08:00"},
+    {id:204, question_id:12, display_name:"赵六", choice:2, created_at:"2026-12-11T19:11:30+08:00"},
+    {id:205, question_id:12, display_name:"钱七", choice:0, created_at:"2026-12-11T19:11:40+08:00"},
+    {id:206, question_id:12, display_name:"孙八", choice:3, created_at:"2026-12-11T19:11:50+08:00"},
+    {id:207, question_id:13, display_name:"张三", choice:1, created_at:"2026-12-11T19:26:00+08:00"},
+    {id:208, question_id:13, display_name:"李四", choice:1, created_at:"2026-12-11T19:26:10+08:00"},
+    {id:209, question_id:13, display_name:"王五", choice:2, created_at:"2026-12-11T19:26:20+08:00"},
+    {id:210, question_id:13, display_name:"赵六", choice:0, created_at:"2026-12-11T19:26:30+08:00"}
+  ];
+  window.ClassFlowCloud = {
+    config: {defaultRoom:"DEMO01", pollMs:2000},
+    ready: function(){ return Promise.resolve(); },
+    getIdentity: function(){ return identity; },
+    setIdentity: function(){ return identity; },
+    clearIdentity: function(){},
+    checkTeacherCode: function(){ return true; },
+    poll: function(){ return function(){}; },
+    fetchDanmaku: function(sinceId, limit){
+      var rows = danmaku.filter(function(d){ return d.id > (parseInt(sinceId,10)||0); });
+      return Promise.resolve(rows.slice(0, limit || 100));
+    },
+    fetchQuestions: function(){ return Promise.resolve(questions.filter(function(q){ return q.published; })); },
+    fetchQuestionsForArchive: function(){ return Promise.resolve(questions.slice()); },
+    fetchAnswers: function(qid){ return Promise.resolve(answers.filter(function(a){ return a.question_id === qid; })); },
+    fetchAnswerKey: function(){ return Promise.resolve([{answer_index:0}]); },
+    sendDanmaku: function(){ return Promise.resolve([]); },
+    hideDanmaku: function(){ return Promise.resolve([]); },
+    publishQuestion: function(){ return Promise.resolve([{id:14}]); },
+    withdrawQuestion: function(){ return Promise.resolve([]); },
+    submitAnswer: function(){ return Promise.resolve([]); }
+  };
+})();
+</script>
+<script>
+/* 默认模式：捕获归档包 Blob 用于 headless 断言；?real=1 时放行真实下载 */
+var REAL = /[?&]real=1/.test(location.search);
+window.__DEMO_REAL = REAL;
+window.__lastBundle = "";
+if(!REAL) (function(){
+  var origClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function(){
+    if(this.download){ return; }
+    return origClick.apply(this, arguments);
+  };
+  var origCreate = URL.createObjectURL;
+  URL.createObjectURL = function(blob){
+    var url = origCreate.call(URL, blob);
+    try { blob.text().then(function(t){ window.__lastBundle = t; }); } catch(e){}
+    return url;
+  };
+})();
+</script>
+<script src="../../classflow.js"></script>
+<script>
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var tools = document.getElementById("cfTools");
+      if(tools) tools.hidden = false;
+      var live = document.querySelector('.cf-tool[data-cf="live"]');
+      if(!live){ document.title = "FAIL: 找不到互动按钮"; return; }
+      live.click();
+      setTimeout(function(){
+        var archive = document.querySelector('[data-cf-modal="archiveOpen"]');
+        if(!archive){ document.title = "FAIL: 找不到归档按钮"; return; }
+        archive.click();
+        setTimeout(function(){
+          var preview = document.querySelector('[data-cf-modal="archivePreview"]');
+          if(!preview){ document.title = "FAIL: 找不到预览按钮"; return; }
+          preview.click();
+          setTimeout(function(){
+            var status = document.getElementById("cfArchiveStatus");
+            var table = document.querySelector("#cfArchivePreview table");
+            if(!status || !table){ document.title = "FAIL: 预览未生成"; return; }
+            var text = status.textContent;
+            if(text.indexOf("名单 6") < 0 || text.indexOf("答卷 10") < 0){
+              document.title = "FAIL: 计数不正确 → " + text; return;
+            }
+            if(text.indexOf("PASS") < 0 && document.body.textContent.indexOf("隐私门禁") < 0){
+              document.title = "FAIL: 无隐私门禁说明"; return;
+            }
+            var dl = document.querySelector('[data-cf-modal="archiveDownload"]');
+            if(!dl){ document.title = "FAIL: 找不到下载按钮"; return; }
+            dl.click();
+            if(window.__DEMO_REAL){ document.title = "OK: 已请求真实归档包下载（请查看下载目录）"; return; }
+            var tries = 0;
+            function checkBundle(){
+              tries++;
+              if(!window.__lastBundle){
+                if(tries < 20){ setTimeout(checkBundle, 100); return; }
+                document.title = "FAIL: 未捕获归档包"; return;
+              }
+              var bundle;
+              try { bundle = JSON.parse(window.__lastBundle); }
+              catch(e){ document.title = "FAIL: 归档包不是合法 JSON"; return; }
+              var keys = Object.keys(bundle.files || {});
+              if(keys.length !== 6){ document.title = "FAIL: 归档包文件数不是 6"; return; }
+              if((bundle.files["questions.json"] || "").indexOf("answer_index") >= 0){
+                document.title = "FAIL: 归档包泄漏答案键"; return;
+              }
+              if((bundle.files["roster.json"] || "").indexOf("99******01") < 0){
+                document.title = "FAIL: 学号未脱敏"; return;
+              }
+              document.title = "OK: 归档预览与下载包已生成";
+            }
+            setTimeout(checkBundle, 100);
+          }, 1200);
+        }, 700);
+      }, 700);
+    } catch(e){ document.title = "FAIL: " + e.message; }
+  }, 800);
+});
+</script>
+</body></html>

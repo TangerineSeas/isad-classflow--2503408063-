@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>课堂号预填 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>?room= 课堂号预填</h2>
+<p class="cf-sub">打开本页时带 <code>?room=DEMO01</code>，点「互动」应预填课堂号，便于分享链接。</p>
+<script src="../../classflow-cloud.js"></script>
+<script src="../../classflow.js"></script>
+<script>
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var tools = document.getElementById("cfTools");
+      if(tools) tools.hidden = false;
+      var live = document.querySelector('.cf-tool[data-cf="live"]');
+      if(!live){ document.title = "FAIL: 找不到互动按钮"; return; }
+      live.click();
+      setTimeout(function(){
+        var room = document.getElementById("cfLiveRoom");
+        if(!room){ document.title = "FAIL: 未打开进入课堂表单"; return; }
+        if(room.value !== "DEMO01"){ document.title = "FAIL: 课堂号=" + room.value; return; }
+        document.title = "OK: ?room 已预填 " + room.value;
+      }, 500);
+    } catch(e){ document.title = "FAIL: " + e.message; }
+  }, 600);
+});
+</script>
+</body></html>

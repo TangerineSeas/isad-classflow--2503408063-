@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A4 答题统计 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>A4 答题统计 · 自动演示页</h2>
+<p class="cf-sub">使用本地 stub 云端数据（不访问生产环境）。普通打开验证统计；加 <code>?empty=1</code> 验证空状态；加 <code>?real=1</code> 放行真实 CSV 下载（默认模式会拦截下载用于自动测试）。</p>
+
+<script>
+/* ---- 本地 stub：不访问 WorkBuddy 云端 ---- */
+(function(){
+  var EMPTY = /[?&]empty=1/.test(location.search);
+  var NOKEY = /[?&]nokey=1/.test(location.search);
+  var FAIL = /[?&]fail=1/.test(location.search);
+  var REAL = /[?&]real=1/.test(location.search);
+  var identity = {role:"teacher", room:"DEMO", nickname:"测试教师"};
+  var questions = [{
+    id: 12, room: "DEMO",
+    stem: "需求分析阶段的核心产出是什么？",
+    options: JSON.stringify(["需求规格说明书", "项目计划", "测试报告", "用户手册"]),
+    published: true, created_at: "2026-12-11T19:10:00+08:00"
+  }];
+  var answers = [];
+  for(var i = 0; i < 10; i++){
+    answers.push({id:100+i, question_id:12, display_name:"学生"+i,
+      choice: i < 6 ? 0 : i < 8 ? 1 : i < 9 ? 2 : 3,
+      created_at:"2026-12-11T19:11:" + (10+i) + "+08:00"});
+  }
+  window.__DEMO_EMPTY = EMPTY;
+  window.__DEMO_NOKEY = NOKEY;
+  window.__DEMO_FAIL = FAIL;
+  window.__DEMO_REAL = REAL;
+/* 默认模式：捕获 CSV 下载用于 headless 断言；?real=1 时放行真实下载 */
+window.__downloads = [];
+window.__lastCsv = "";
+if(!REAL) (function(){
+  var origClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function(){
+    if(this.download){ window.__downloads.push(this.download); return; }
+    return origClick.apply(this, arguments);
+  };
+  var origCreate = URL.createObjectURL;
+  URL.createObjectURL = function(blob){
+    var url = origCreate.call(URL, blob);
+    try { blob.text().then(function(t){ window.__lastCsv = t; }); } catch(e){}
+    return url;
+  };
+})();
+  window.ClassFlowCloud = {
+    config: {defaultRoom:"DEMO", pollMs:2000},
+    ready: function(){ return Promise.resolve(); },
+    getIdentity: function(){ return identity; },
+    setIdentity: function(){ return identity; },
+    clearIdentity: function(){},
+    checkTeacherCode: function(){ return true; },
+    poll: function(){ return function(){}; },
+    fetchDanmaku: function(){ return Promise.resolve([]); },
+    fetchQuestions: function(){ return Promise.resolve(questions.slice()); },
+    fetchQuestionsForArchive: function(){ return Promise.resolve(questions.slice()); },
+    fetchAnswers: function(){
+      if(FAIL) return Promise.reject(new Error("模拟统计接口失败"));
+      return Promise.resolve(EMPTY ? [] : answers.slice());
+    },
+    fetchAnswerKey: function(){
+      if(NOKEY) return Promise.reject(new Error("模拟答案键不可用"));
+      return Promise.resolve([{id:12, answer_index:0}]);
+    },
+    sendDanmaku: function(){ return Promise.resolve([]); },
+    hideDanmaku: function(){ return Promise.resolve([]); },
+    publishQuestion: function(){ return Promise.resolve([{id:13}]); },
+    withdrawQuestion: function(){ return Promise.resolve([]); },
+    submitAnswer: function(){ return Promise.resolve([]); }
+  };
+})();
+</script>
+<script src="../../classflow.js"></script>
+<script>
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var tools = document.getElementById("cfTools");
+      if(tools) tools.hidden = false;
+      var live = document.querySelector('.cf-tool[data-cf="live"]');
+      if(!live){ document.title = "FAIL: 找不到互动按钮"; return; }
+      live.click();
+      setTimeout(function(){
+        var stats = document.querySelector('[data-stats="12"]');
+        if(!stats){ document.title = "FAIL: 找不到答题统计按钮"; return; }
+        stats.click();
+        setTimeout(function(){
+          var modal = document.getElementById("cfModal");
+          if(!modal || modal.hidden){ document.title = "FAIL: 统计弹窗未打开"; return; }
+          if(window.__DEMO_FAIL){
+            setTimeout(function(){
+              var toast = document.getElementById("cfToast");
+              var t = toast ? toast.textContent : "";
+              if(t.indexOf("模拟统计接口失败") < 0){ document.title = "FAIL: 未提示统计接口失败 → " + t; return; }
+              document.title = "OK: 统计接口失败已提示";
+            }, 500);
+            return;
+          }
+          if(window.__DEMO_NOKEY){
+            setTimeout(function(){
+              var text = document.getElementById("cfModal") ? document.getElementById("cfModal").textContent : "";
+              if(text.indexOf("答案键未获取") < 0){ document.title = "FAIL: 未提示答案键缺失"; return; }
+              document.title = "OK: 答案键缺失已提示";
+            }, 500);
+            return;
+          }
+          if(window.__DEMO_EMPTY){
+            if(!document.querySelector(".cf-empty-state")){ document.title = "FAIL: 无空状态"; return; }
+            document.title = "OK: 空状态已渲染";
+          }else{
+            if(!document.querySelector(".cf-stat-table")){ document.title = "FAIL: 无统计表"; return; }
+            var text = document.getElementById("cfModal").textContent;
+            if(text.indexOf("60.0%") < 0){ document.title = "FAIL: 正确率不是 60.0%"; return; }
+            if(text.indexOf("占比合计") < 0){ document.title = "FAIL: 无合计校验"; return; }
+            var csvBtn = document.getElementById("cfStatsCsv");
+            if(!csvBtn){ document.title = "FAIL: 无导出 CSV 按钮"; return; }
+            csvBtn.click();
+            if(window.__DEMO_REAL){ document.title = "OK: 已请求真实 CSV 下载（请查看下载目录）"; return; }
+            var tries = 0;
+            function checkCsv(){
+              tries++;
+              var csv = window.__lastCsv || "";
+              if(csv.indexOf("题目编号") >= 0 && csv.indexOf("60.0") >= 0 && csv.indexOf("是") >= 0){
+                document.title = "OK: 统计与 CSV 已渲染";
+                return;
+              }
+              if(tries < 20){ setTimeout(checkCsv, 100); return; }
+              document.title = "FAIL: CSV 内容不完整 → " + csv.slice(0, 80);
+            }
+            setTimeout(checkCsv, 100);
+          }
+        }, 700);
+      }, 700);
+    } catch(e){ document.title = "FAIL: " + e.message; }
+  }, 700);
+});
+</script>
+</body></html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>375px 移动端 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:12px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>375px 移动端可用性</h2>
+<p class="cf-sub">在 375×667 视口打开导入预览，测量可见按钮高度与横向溢出。</p>
+<script src="../../classflow-cloud.js"></script>
+<script src="../../classflow.js"></script>
+<script>
+var SAMPLE = [
+  "序号,学号,姓名,专业",
+  "1,9900000001,张三,档案学",
+  "2,9900000002,李四,图书馆学",
+  "3,9900000004,赵六,"
+].join("\n");
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var tools = document.getElementById("cfTools");
+      if(tools) tools.hidden = false;
+      var roster = document.querySelector('.cf-tool[data-cf="roster"]');
+      if(!roster){ document.title = "FAIL: 找不到名单按钮"; return; }
+      roster.click();
+      setTimeout(function(){
+        var ta = document.getElementById("cfInput");
+        var parse = document.getElementById("cfParse");
+        if(!ta || !parse){ document.title = "FAIL: 面板未打开"; return; }
+        ta.value = SAMPLE;
+        parse.click();
+        setTimeout(function(){
+          var modal = document.getElementById("cfModal");
+          if(!modal || modal.hidden){ document.title = "FAIL: 预览未打开"; return; }
+          var btns = Array.prototype.slice.call(modal.querySelectorAll("button"))
+            .filter(function(b){ return b.offsetParent !== null; });
+          var minH = btns.reduce(function(m, b){ return Math.min(m, b.getBoundingClientRect().height); }, 999);
+          var smallest = btns.filter(function(b){ return b.getBoundingClientRect().height === minH; })[0];
+          var overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+          if(minH < 40){
+            var cls = smallest ? smallest.className : "?";
+            var txt = smallest ? (smallest.textContent || "").slice(0, 8) : "?";
+            var cs = smallest ? getComputedStyle(smallest) : null;
+            document.title = "FAIL: 按钮最小高度 " + minH.toFixed(1) + "px < 40px｜vw=" + window.innerWidth +
+              "｜" + cls + "｜" + txt + "｜minH=" + (cs ? cs.minHeight : "?") + "｜display=" + (cs ? cs.display : "?");
+            return;
+          }
+          if(overflow){ document.title = "FAIL: 横向溢出 " + document.documentElement.scrollWidth + "px"; return; }
+          document.title = "OK: 375px 按钮高度 " + minH.toFixed(1) + "px，无横向溢出";
+        }, 700);
+      }, 450);
+    } catch(e){ document.title = "FAIL: " + e.message; }
+  }, 700);
+});
+</script>
+</body></html>

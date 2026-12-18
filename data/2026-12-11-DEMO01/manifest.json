@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "classroom_id": "2026-12-11-DEMO01",
+  "room_code": "DEMO01",
+  "title": "ClassFlow 归档演示课",
+  "teacher": "测***",
+  "started_at": "2026-12-11T19:00:00+08:00",
+  "ended_at": "2026-12-11T19:45:00+08:00",
+  "generated_at": "2026-12-11T19:46:00+08:00",
+  "generator": "classflow-archive/1.0.0",
+  "counts": {
+    "roster": 6,
+    "attendance": 6,
+    "danmaku": 5,
+    "questions": 2,
+    "answers": 11
+  },
+  "files": {
+    "roster.json": {
+      "bytes": 684
+    },
+    "attendance.json": {
+      "bytes": 945
+    },
+    "danmaku.json": {
+      "bytes": 799
+    },
+    "questions.json": {
+      "bytes": 550
+    },
+    "answers.json": {
+      "bytes": 1356
+    }
+  },
+  "privacy": {
+    "student_id": "masked",
+    "name": "masked",
+    "answer_key": "excluded"
+  }
+}

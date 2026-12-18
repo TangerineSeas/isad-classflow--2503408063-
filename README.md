@@ -1,1 +1,181 @@
 # isad-classflow--2503408063-
+
+> 《信息系统分析与设计》期末上机考试 —— **面向真实课堂的 ClassFlow 系统优化与完善**
+>
+> - 姓名：周爱凡
+> - 学号：2503408063
+> - GitHub：<https://github.com/TangerineSeas>
+> - 选题：**A1 名单导入健壮性 + A4 答题统计增强 + A5 课堂数据入仓**
+> - 覆盖方向：**方向 1（过程化课堂数据保存在 GitHub 仓库）**、**方向 2（公平与智能）**
+
+## 1. 这是什么
+
+以课程仓库 `DSDH-ar/ISAD`（commit `e2ac5f5`）的 v1.0 静态站点为基线，保留原生 JavaScript / HTML / CSS 架构，完成三项增量优化：
+
+| 改进 | 解决的问题 | 主要证据 |
+| --- | --- | --- |
+| **A1 名单导入健壮性** | 重复学号静默跳过、非法学号无提示、专业空、汇总缺跳过数 | `validateRoster()`、TC-01/03/04/05、两张导入截图 |
+| **A4 答题统计增强** | 无占比/正确率/CSV/空状态；重复提交虚增正确率 | `computeStats()`、`statsCsv()`、TC-07/09/10 |
+| **A5 课堂数据入仓** | 名单/考勤/弹幕/题目/答卷不入仓；换设备即丢 | `archive-core.js`、`tools/archive.js`、`data/2026-12-11-DEMO01/` |
+
+另外完成了**上传保护**（`GH_REPO` 学生仓库 + `ghReady()`；个人化后指向实际仓库，仍拒绝占位符/生产仓库）和**375px 移动端适配**（真实视口测试，按钮 ≥40px）。
+
+## 2. 快速运行
+
+无需构建、无需安装依赖：
+
+```bash
+cd isad-classflow--2503408063-
+python3 -m http.server 8765
+# 浏览器打开：
+# http://127.0.0.1:8765/html教材/index.html
+```
+
+页面右下角是 ClassFlow 悬浮条：**名单 / 互动 / 弹幕 / 练习 / 上传**。
+首次打开时若名单为空，点「名单」可粘贴/选择文件导入；导入后自动生成 `选课名单.json` 并下载。
+
+> 仓库**未包含**课程仓库的 `images/`（88 MB）、`media/`（64 MB）与 `2026作业空间/`（他人作业）。
+> 因此教材章节页的配图/视频可能显示为空白，但页面结构、导航与 ClassFlow 功能不受影响；
+> 完整教材资源见课程仓库 <https://github.com/DSDH-ar/ISAD>。
+
+## 3. 测试与复核
+
+```bash
+# 1) 三个 JS 语法
+node --check classflow.js
+node --check classflow-cloud.js
+node --check archive-core.js
+
+# 2) 自动检查：语法 / 敏感信息 / FR 存在性 / 纯函数单测 / A5 单测
+node test/check.js
+# 期望：25 项 → 24 通过 / 1 警告（已知明文口令）/ 0 失败
+
+# 3) 归档核心单测
+node test/archive.test.js
+# 期望：12 项断言通过
+
+# 4) 归档 CLI（生成/校验 data/）
+node tools/archive.js --dry-run
+node tools/archive.js --input test/fixtures/classroom-snapshot.json --out data
+
+# 5) 375×667 真实视口（需先起 8765 服务）
+node test/mobile-cdp.js
+```
+
+浏览器演示页（可重复取证，均为本地 stub，不访问生产云端）：
+
+```text
+http://127.0.0.1:8765/test/demo/01-导入校验预览.html
+http://127.0.0.1:8765/test/demo/02-确认导入汇总.html
+http://127.0.0.1:8765/test/demo/03-答题统计.html
+http://127.0.0.1:8765/test/demo/03-答题统计.html?empty=1
+http://127.0.0.1:8765/test/demo/05-课堂数据归档.html
+http://127.0.0.1:8765/test/demo/06-上传保护.html
+http://127.0.0.1:8765/test/demo/07-五类入口回归.html
+http://127.0.0.1:8765/test/demo/08-移动端375.html
+```
+
+页面标题会变成 `OK: ...` 或 `FAIL: ...`；无头命令见 `test/demo/README.md`。
+
+## 4. 目录结构
+
+```
+.
+├── 01-规划与可行性.md          # D1
+├── 02-需求分析.md              # D2
+├── 03-总体设计.md              # D3
+├── 04-详细设计.md              # D4
+├── 05-实施成果/                # D5：说明 + screenshots/
+├── 06-测试报告.md              # D6
+├── 07-部署交付.md              # D7
+├── 08-AI交互过程证明.md        # D8 正文
+├── 08-AI交互过程证明/          # D8 原始会话记录
+├── CHANGELOG.md
+├── html教材/ pages/            # 课程数字教材页面（最小运行集）
+├── app.js style.css            # 课程原有样式/交互
+├── vendor/                     # 本地 xlsx 解析库 + WorkBuddy SDK
+├── classflow.js                # 悬浮条主逻辑（A1/A4/A5/上传保护）
+├── classflow-cloud.js          # 云端数据层（新增答案键/归档查询）
+├── archive-core.js             # 归档核心（浏览器/Node 共用）
+├── tools/
+│   ├── archive.js              # 归档 CLI
+│   └── personalize.py          # 本地替换学号/姓名/GitHub 账号
+├── data/
+│   ├── classroom-data.spec.md  # 入仓字段规范
+│   └── 2026-12-11-DEMO01/      # 虚构课堂的 6 个归档 JSON（证据）
+└── test/
+    ├── check.js                # 自动检查
+    ├── archive.test.js         # 归档单测
+    ├── mobile-cdp.js           # 375px 真实视口测试
+    ├── fixtures/               # 虚构课堂快照
+    └── demo/                   # 浏览器演示/取证页
+```
+
+## 5. 课堂数据如何进入仓库
+
+1. 教师端「互动」→「归档本堂课」；
+2. 「生成预览」确认名单/考勤/弹幕/题目/答卷条数与目录；
+3. 「写入本地 data/ 目录」（选择仓库根目录）或「下载归档包」；
+4. 在仓库根目录提交：
+
+```bash
+git add data/2026-12-11-DEMO01
+git commit -m "chore(data): archive 2026-12-11-DEMO01"
+```
+
+- 路径：`data/<YYYY-MM-DD>-<课堂号>/`
+- 文件：`manifest / roster / attendance / danmaku / questions / answers`（6 个）
+- 隐私：学号 `99******01`、姓名 `张*`、答案键**不写入**公开仓库、`validateNoFullIds()` 门禁
+- 版本：同一课堂重复归档覆盖同名文件，Git 历史保留
+- 详细字段见 [`data/classroom-data.spec.md`](data/classroom-data.spec.md)
+
+## 6. 当前状态（如实）
+
+| 项 | 状态 |
+| --- | --- |
+| A1/A4/A5 代码与浏览器演示 | **已完成**，本机实测 |
+| 自动检查 / 归档单测 / 375px | **已完成**，有运行输出 |
+| Git 基线 + 功能 commit | **已完成**（本地 9 个 commit：`eabcea8`/`d838872`/`cf8ed87`/`f182362`/`7324238`/`5d16032`/`aca26af`/`2e9a941`/`ae6ba12`/`e3560d2`；D1–D8 文档已提交、尚未 push） |
+| 文档 D1–D8 | **已完成并本地提交**（`e3560d2`，尚未 push） |
+| AI 记录 D8 | **会话 02/03 已记录**；原始 Web 对话截图/导出待学生补；现场演示记录待补 |
+| GitHub 建仓、push、Issue 提交 | **待你完成**（本机未 push） |
+| 课堂现场演示与验证 | **待你完成**（D7 有清单） |
+| 真实 PAT 上传 / 真实云端 RLS / Edge | **未验证**（避免凭据与生产风险） |
+| A3 教师身份 | **未实施**（明文口令仍在，D6 D-05 登记） |
+| PPT / 数字教材嵌入 | **未实施** |
+
+> 不要在没有你确认的情况下把“待完成”改成“已完成”。D8 会记录哪些操作是 AI 助手在本机执行、哪些需要你本人完成。
+
+## 7. 提交前必做（个人化）
+
+本文与 D7/D8 使用占位符，**不要把真实学号/姓名发给 AI**；在本机运行：
+
+```bash
+python3 tools/personalize.py \
+  --id 你的学号 \
+  --name 你的姓名 \
+  --github 你的GitHub账号
+```
+
+脚本会替换 README、D1–D8、`classflow.js` 中的占位符，并打印下一步。完成后检查：
+
+```bash
+grep -rn "{{" *.md classflow.js 2>/dev/null
+# 应无输出（或只剩说明性示例）
+```
+
+然后按 D7 创建 GitHub public 仓库、push、现场演示、发 Issue。
+
+## 8. AI 使用声明
+
+本项目在代码、测试与文档撰写中使用了生成式 AI（DeepSeek Harness / `deepseek-flash`）辅助。
+完整的提问原文、回复要点、人机分工、采纳/修改/弃用理由与核验记录见
+[`08-AI交互过程证明.md`](08-AI交互过程证明.md) 与 `08-AI交互过程证明/` 原始记录。
+**所有 AI 生成内容均需人工核验；未实际执行的操作在文档中标记为“待验证/未执行”。**
+
+测试数据全部为虚构（学号 `9900000001`—`9900000006` 等），未使用真实学生名单；
+未把真实名单、学号、PAT 或云端密钥输入公共 AI 服务。
+
+## 9. 许可
+
+课程页面、样式与教材内容的版权见根目录 [`LICENSE`](LICENSE)；本仓库仅用于课程考核，不构成对外发布。

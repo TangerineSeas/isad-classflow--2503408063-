@@ -1,0 +1,38 @@
+[
+  {
+    "student_id_masked": "99******01",
+    "name": "张*",
+    "major": "档案学",
+    "row_no": 1
+  },
+  {
+    "student_id_masked": "99******02",
+    "name": "李*",
+    "major": "图书馆学",
+    "row_no": 2
+  },
+  {
+    "student_id_masked": "99******03",
+    "name": "王*",
+    "major": "档案学",
+    "row_no": 3
+  },
+  {
+    "student_id_masked": "99******04",
+    "name": "赵*",
+    "major": "未填写",
+    "row_no": 4
+  },
+  {
+    "student_id_masked": "99******05",
+    "name": "钱*",
+    "major": "信息管理与信息系统",
+    "row_no": 5
+  },
+  {
+    "student_id_masked": "99******06",
+    "name": "孙*",
+    "major": "档案学",
+    "row_no": 6
+  }
+]

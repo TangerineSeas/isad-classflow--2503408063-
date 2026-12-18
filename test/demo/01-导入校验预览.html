@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A1 导入校验 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>A1 名单导入校验 · 自动演示页</h2>
+<p class="cf-sub">页面加载后自动打开「名单」面板并粘贴一份含问题的样例数据。</p>
+<script src="../../classflow-cloud.js"></script>
+<script src="../../classflow.js"></script>
+<script>
+var SAMPLE = [
+  "序号,学号,姓名,专业",
+  "1,2503408001,张三,档案学",
+  "2,2503408004,李四,图书馆学",
+  "3,2503408004,李四,图书馆学",
+  "4,2503404,王五,档案学",
+  "5,2503408010,赵六,",
+  "6,2503408011,钱七,信息管理与信息系统"
+].join("\n");
+
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var tools = document.getElementById("cfTools");
+      if (tools) tools.hidden = false;
+      var rosterBtn = document.querySelector('.cf-tool[data-cf="roster"]');
+      if (!rosterBtn) { document.title = "FAIL: 找不到名单按钮"; return; }
+      rosterBtn.click();
+      setTimeout(function(){
+        var ta = document.getElementById("cfInput");
+        var parse = document.getElementById("cfParse");
+        if (!ta || !parse) { document.title = "FAIL: 面板未打开"; return; }
+        ta.value = SAMPLE;
+        parse.click();
+        document.title = "OK: 已渲染预览";
+      }, 300);
+    } catch (e) { document.title = "FAIL: " + e.message; }
+  }, 600);
+});
+</script>
+</body></html>

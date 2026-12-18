@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>500 行性能 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>500 行名单解析/校验性能</h2>
+<p class="cf-sub">生成 500 行虚构名单，点击“解析并预览”，测量从点击到预览渲染完成的时间；判据 ≤1000 ms。</p>
+<script src="../../classflow-cloud.js"></script>
+<script src="../../classflow.js"></script>
+<script>
+var LINES = ["序号,学号,姓名,专业"];
+for(var i = 0; i < 500; i++){
+  LINES.push((i + 1) + "," + (9900000000 + i) + ",学生" + i + ",档案学");
+}
+var SAMPLE = LINES.join("\n");
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var tools = document.getElementById("cfTools");
+      if(tools) tools.hidden = false;
+      var roster = document.querySelector('.cf-tool[data-cf="roster"]');
+      if(!roster){ document.title = "FAIL: 找不到名单按钮"; return; }
+      roster.click();
+      setTimeout(function(){
+        var ta = document.getElementById("cfInput");
+        var parse = document.getElementById("cfParse");
+        if(!ta || !parse){ document.title = "FAIL: 面板未打开"; return; }
+        ta.value = SAMPLE;
+        var t0 = performance.now();
+        parse.click();
+        var dt = performance.now() - t0;
+        setTimeout(function(){
+          var summary = document.getElementById("cfPreviewSummary");
+          var text = summary ? summary.textContent : "";
+          if(text.indexOf("500") < 0){ document.title = "FAIL: 未识别 500 行 → " + text; return; }
+          if(text.indexOf("成功 500") < 0){ document.title = "FAIL: 成功数不对 → " + text; return; }
+          if(dt > 1000){ document.title = "FAIL: 500 行耗时 " + dt.toFixed(1) + "ms > 1000ms"; return; }
+          var shown = dt < 0.1 ? "<0.1" : dt.toFixed(1);
+          document.title = "OK: 500 行 " + shown + "ms";
+        }, 300);
+      }, 400);
+    } catch(e){ document.title = "FAIL: " + e.message; }
+  }, 700);
+});
+</script>
+</body></html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>五类入口回归 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>v1.0 五类入口回归</h2>
+<p class="cf-sub">依次打开名单 / 互动 / 弹幕 / 练习 / 上传五个入口，确认无未捕获 JS 错误；上传入口应显示禁用保护。</p>
+<script src="../../classflow-cloud.js"></script>
+<script src="../../classflow.js"></script>
+<script>
+window.__err = null;
+window.onerror = function(m){ window.__err = String(m); };
+window.addEventListener("load", function(){
+  var steps = [
+    {sel: '.cf-tool[data-cf="roster"]', name: "名单"},
+    {sel: '.cf-tool[data-cf="live"]', name: "互动"},
+    {sel: '.cf-tool[data-cf="danmaku"]', name: "弹幕"},
+    {sel: '.cf-tool[data-cf="practice"]', name: "练习"},
+    {sel: '.cf-tool[data-cf="export"]', name: "上传"}
+  ];
+  var i = 0;
+  function next(){
+    if(window.__err){ document.title = "FAIL: JS 错误 → " + window.__err; return; }
+    if(i >= steps.length){
+      document.title = "OK: 五类入口均可打开";
+      return;
+    }
+    var step = steps[i++];
+    var btn = document.querySelector(step.sel);
+    if(!btn){ document.title = "FAIL: 找不到 " + step.name; return; }
+    btn.click();
+    setTimeout(function(){
+      var modal = document.getElementById("cfModal");
+      if(!modal || modal.hidden){ document.title = "FAIL: " + step.name + " 未打开弹窗"; return; }
+      if(step.name === "上传"){
+        if(modal.textContent.indexOf("上传已禁用") < 0){
+          document.title = "FAIL: 上传保护未生效"; return;
+        }
+      }
+      var close = modal.querySelector(".cf-modal-close");
+      if(close) close.click();
+      setTimeout(next, 250);
+    }, 450);
+  }
+  setTimeout(next, 700);
+});
+</script>
+</body></html>

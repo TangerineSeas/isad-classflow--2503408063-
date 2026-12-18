@@ -1,0 +1,44 @@
+[
+  {
+    "student_id_masked": "99******01",
+    "status": "正常",
+    "remark": "",
+    "marked_at": "2026-12-11T19:40:00+08:00",
+    "row_no": 1
+  },
+  {
+    "student_id_masked": "99******02",
+    "status": "缺勤",
+    "remark": "病假已报备",
+    "marked_at": "2026-12-11T19:40:00+08:00",
+    "row_no": 2
+  },
+  {
+    "student_id_masked": "99******03",
+    "status": "迟到",
+    "remark": "迟到 8 分钟",
+    "marked_at": "2026-12-11T19:40:00+08:00",
+    "row_no": 3
+  },
+  {
+    "student_id_masked": "99******04",
+    "status": "请假",
+    "remark": "",
+    "marked_at": "2026-12-11T19:40:00+08:00",
+    "row_no": 4
+  },
+  {
+    "student_id_masked": "99******05",
+    "status": "正常",
+    "remark": "",
+    "marked_at": "2026-12-11T19:40:00+08:00",
+    "row_no": 5
+  },
+  {
+    "student_id_masked": "99******06",
+    "status": "正常",
+    "remark": "",
+    "marked_at": "2026-12-11T19:40:00+08:00",
+    "row_no": 6
+  }
+]

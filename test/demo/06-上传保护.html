@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>上传保护 - 自动演示</title>
+<link rel="stylesheet" href="../../style.css">
+<style>body{padding:24px;font-family:system-ui,"PingFang SC",sans-serif}#cfModal[hidden]{display:none}</style>
+</head><body>
+<h2>未配置学生仓库时的上传保护</h2>
+<p class="cf-sub">验证：GH_REPO 仍是占位符时，点击「上传」只显示说明，不发出任何 GitHub 请求。</p>
+<script src="../../classflow-cloud.js"></script>
+<script src="../../classflow.js"></script>
+<script>
+window.addEventListener("load", function(){
+  setTimeout(function(){
+    try {
+      var tools = document.getElementById("cfTools");
+      if(tools) tools.hidden = false;
+      var up = document.querySelector('.cf-tool[data-cf="export"]');
+      if(!up){ document.title = "FAIL: 找不到上传按钮"; return; }
+      up.click();
+      setTimeout(function(){
+        var modal = document.getElementById("cfModal");
+        var text = modal ? modal.textContent : "";
+        if(!modal || modal.hidden){ document.title = "FAIL: 弹窗未打开"; return; }
+        if(text.indexOf("上传已禁用") >= 0){
+          if(text.indexOf("本次上传不会发出任何网络请求") < 0){ document.title = "FAIL: 无请求保护说明"; return; }
+          document.title = "OK: 上传保护已生效（未配置有效学生仓库）";
+          return;
+        }
+        if(text.indexOf("GitHub Personal Access Token") >= 0){
+          if(text.indexOf("DSDH-Python/ISAD") >= 0 || text.indexOf("DSDH-ar/ISAD") >= 0){
+            document.title = "FAIL: 弹窗出现生产仓库"; return;
+          }
+          if(text.indexOf("学生仓库") < 0){ document.title = "FAIL: 未提示学生仓库"; return; }
+          document.title = "OK: 已配置学生仓库，未提交";
+          return;
+        }
+        document.title = "FAIL: 未识别的上传弹窗";
+      }, 500);
+    } catch(e){ document.title = "FAIL: " + e.message; }
+  }, 600);
+});
+</script>
+</body></html>
