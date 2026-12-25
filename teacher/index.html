@@ -45,11 +45,10 @@
       <div id="links" class="links"><span class="muted">读取中…</span></div>
     </div>
     <nav class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="publish" aria-selected="true">发题<span class="count-pill" id="publishCount" hidden></span></button>
-      <button type="button" role="tab" data-tab="stats" aria-selected="false">统计<span class="count-pill" id="statsCount" hidden></span></button>
+      <button type="button" role="tab" data-tab="course" id="courseTab" aria-selected="false" hidden>开课</button>
+      <button type="button" role="tab" data-tab="publish" aria-selected="true">互动<span class="count-pill" id="statsCount" hidden></span></button>
       <button type="button" role="tab" data-tab="dm" aria-selected="false">弹幕<span class="count-pill" id="dmCount" hidden></span></button>
-      <button type="button" role="tab" data-tab="points" id="pointsTab" aria-selected="false" hidden>积分</button>
-      <button type="button" role="tab" data-tab="course" id="courseTab" aria-selected="false" hidden>课程</button>
+      <button type="button" role="tab" data-tab="points" id="pointsTab" aria-selected="false" hidden>记录</button>
     </nav>
     <div data-panel="publish">
       <section class="card publish">
@@ -83,13 +82,24 @@
       </div>
       <p class="msg" id="publishMsg"></p>
     </section>
-    </div>
-    <div data-panel="stats" hidden>
       <section class="card stage">
         <h2>当前题目</h2>
         <div id="questionBox" class="muted">正在读取…</div>
         <h3>学生答案</h3>
         <div id="answersBox" class="muted small">正在读取…</div>
+        <div class="row"><button class="btn secondary" id="exportStatsCsv" type="button">导出统计 CSV</button></div>
+      </section>
+      <section class="card mqtt-only" id="roundCard" hidden>
+        <h2>弹幕问答</h2>
+        <p class="muted small">规则：全部关键词命中（忽略空格、标点、英文大小写）；同一学生每轮只算第一次命中；按首次命中时间排序，前 <code>ceil(命中人数 × 百分比)</code>（至少1人）加分；轮次结束后结算。</p>
+        <label class="field"><span>问题</span><input type="text" id="roundQuestion" maxlength="200" placeholder="例如：需求分析的核心产出是什么？"></label>
+        <label class="field"><span>参考关键词（多个用逗号或换行分隔，全部命中才算）</span><textarea id="roundKeywords" rows="2" placeholder="需求规格说明书,需求分析"></textarea></label>
+        <div class="row">
+          <button class="btn" id="startRound">发起本轮</button>
+          <button class="btn secondary" id="endRound">结束并结算</button>
+        </div>
+        <p class="msg" id="roundMsg"></p>
+        <div id="roundBox" class="muted">暂无进行中的弹幕问答。</div>
       </section>
     </div>
     <div data-panel="dm" hidden>
@@ -138,18 +148,6 @@
         </details>
         <p class="muted small">弹幕颜色：每位学生按昵称固定颜色；命中问答有“命中”标签；已隐藏弹幕为灰色。</p>
       </section>
-      <section class="card mqtt-only" id="roundCard" hidden>
-        <h2>弹幕问答</h2>
-        <p class="muted small">规则：全部关键词命中（忽略空格、标点、英文大小写）；同一学生每轮只算第一次命中；按首次命中时间排序，前 <code>ceil(命中人数 × 百分比)</code>（至少1人）加分；轮次结束后结算。</p>
-        <label class="field"><span>问题</span><input type="text" id="roundQuestion" maxlength="200" placeholder="例如：需求分析的核心产出是什么？"></label>
-        <label class="field"><span>参考关键词（多个用逗号或换行分隔，全部命中才算）</span><textarea id="roundKeywords" rows="2" placeholder="需求规格说明书,需求分析"></textarea></label>
-        <div class="row">
-          <button class="btn" id="startRound">发起本轮</button>
-          <button class="btn secondary" id="endRound">结束并结算</button>
-        </div>
-        <p class="msg" id="roundMsg"></p>
-        <div id="roundBox" class="muted">暂无进行中的弹幕问答。</div>
-      </section>
       <div class="grid mqtt-only" id="communityGrid" hidden>
         <section class="card">
           <h2>积分排行榜</h2>
@@ -160,12 +158,14 @@
           <div id="ledgerBox" class="muted small">加载中…</div>
         </section>
       </div>
+      <div class="row mqtt-only" id="recordExportRow" hidden><button class="btn secondary" id="exportLedgerCsv" type="button">导出记录 CSV</button><span class="msg" id="recordsMsg"></span></div>
     </div>
     <div data-panel="course" id="coursePanel" hidden>
       <section class="card mqtt-only" id="courseCard" hidden>
         <h2>课程名单与课次</h2>
         <p class="muted small">演示级：名单/学号/设备绑定通过公共 MQTT 和教师浏览器校验，不能作为真实防代签或成绩证明。</p>
         <label class="field"><span>名单（每行：学号,姓名[,请假]；例如 202601,张三；李四请假则写 202602,李四,请假）</span><textarea id="rosterText" rows="6" placeholder="202601,张三"></textarea></label>
+        <label class="field"><span>上传名单文件（.xlsx / .xls / .csv / .tsv / .txt / .json）</span><input type="file" id="rosterFile" accept=".xls,.xlsx,.csv,.tsv,.txt,.json,text/csv,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
         <div class="row"><button class="btn" id="saveRoster" type="button">保存名单</button><span class="msg" id="courseMsg"></span></div>
         <h3>课次</h3>
         <div class="row">
@@ -213,12 +213,12 @@
   const isLocal = mode === "local";
   if (isLocal) byId("backendSub").textContent = "本地演示后端 · 独立教师页面";
   else if (mode === "mqtt") byId("backendSub").textContent = "公共 MQTT 演示后端 · 独立教师页面";
-  else byId("backendSub").textContent = "WorkBuddy Cloud · 独立教师页面";
+  else byId("backendSub").textContent = "独立教师页面";
   byId("backendNote").textContent = isLocal
-    ? "页面通过本地演示后端通信；不连接 WorkBuddy。"
+    ? "页面通过本地演示后端通信。"
     : (mode === "mqtt"
-      ? "页面通过公共 MQTT 演示后端通信；无需测试课堂；数据公开，勿放敏感信息。"
-      : "页面通过 WorkBuddy Cloud 通信；本页面不连接 local-live 服务器。");
+      ? "页面通过公共 MQTT 演示后端通信；无需本机服务器；数据公开，勿放敏感信息。"
+      : "页面通过当前配置的后端通信。");
 
   let identity = getIdentity();
   let state = null;
@@ -391,6 +391,7 @@
   function renderQuestion() {
     const box = byId("questionBox");
     const ansBox = byId("answersBox");
+    if (byId("exportStatsCsv")) byId("exportStatsCsv").disabled = !state || !state.question;
     if (!state) { box.textContent = "正在读取…"; ansBox.textContent = "正在读取…"; return; }
     if (!state.question) {
       box.innerHTML = '<div class="muted">当前没有已发布题目。</div>';
@@ -447,7 +448,7 @@
   }
   function controlError(err) {
     var text = '<div class="msg err">读取失败：' + esc(err && err.message ? err.message : String(err)) +
-      '（页面会自动重试；请检查测试课堂号、WorkBuddy 权限或网络）</div>';
+      '（页面会自动重试；请检查网络或公共 MQTT broker 连接）</div>';
     byId("questionBox").innerHTML = text;
     byId("answersBox").textContent = "读取失败";
     byId("danmakuBox").innerHTML = text;
@@ -497,11 +498,46 @@
     document.querySelectorAll(".mqtt-only").forEach(function (el) { el.hidden = !mqttFeatures; });
     if (byId("pointsTab")) byId("pointsTab").hidden = !mqttFeatures;
     if (byId("courseTab")) byId("courseTab").hidden = !mqttFeatures;
+    showTab(mqttFeatures ? "course" : "publish");
     byId("whoRoom").textContent = identity.room;
     byId("whoName").textContent = identity.nickname;
     renderLinks();
     setConn("连接中…", "");
     restart();
+  }
+  function csvCell(v) {
+    var text = String(v == null ? "" : v);
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+  function downloadCsv(filename, rows) {
+    var csv = "\ufeff" + rows.map(function (row) { return row.map(csvCell).join(","); }).join("\r\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  function exportStatsCsv() {
+    if (!state || !state.question) { msg("publishMsg", "当前没有已发布题目", "err"); return; }
+    var q = state.question, s = state.stats || {};
+    var rate = s.correctRate == null ? "" : s.correctRate.toFixed(1) + "%";
+    var rows = [["题目", q.stem], ["正确答案", "ABCD".charAt(Number(q.answerIndex)) || ""], ["有效作答", s.valid || 0], ["正确率", rate], [], ["选项", "人数", "占比", "是否正确"]];
+    (q.options || []).forEach(function (o, i) {
+      var count = (s.counts && s.counts[i]) || 0;
+      rows.push([("ABCD".charAt(i)) + ". " + o, count, s.valid ? (count * 100 / s.valid).toFixed(1) + "%" : "0.0%", i === q.answerIndex ? "是" : "否"]);
+    });
+    downloadCsv("classflow-" + identity.room + "-统计.csv", rows);
+    msg("publishMsg", "统计 CSV 已导出", "ok");
+  }
+  function exportLedgerCsv() {
+    if (!state) return;
+    var rows = [["时间", "学生", "行为", "详情", "本次积分", "当前总分", "规则版本"]];
+    (state.actions || []).slice().reverse().forEach(function (a) {
+      rows.push([a.time, a.nickname, a.label, a.detail, a.delta, a.total, a.ruleVersion]);
+    });
+    downloadCsv("classflow-" + identity.room + "-记录.csv", rows);
+    msg("recordsMsg", "记录 CSV 已导出", "ok");
   }
   function enterTeacher() {
     const room = byId("loginRoom").value.trim();
@@ -538,7 +574,7 @@
       byId("answerIndex").value = "0";
       msg("publishMsg", "题目已发布", "ok");
       restart();
-      showTab("stats");
+      showTab("publish");
     } catch (err) {
       msg("publishMsg", err.message, "err");
     }
@@ -560,16 +596,140 @@
   }
 
   byId("enterTeacher").addEventListener("click", enterTeacher);
-  function parseRosterText() {
-    var out = [];
-    String(byId("rosterText").value || "").split(/\n/).forEach(function (line) {
-      line = line.trim();
-      if (!line) return;
-      var parts = line.split(/[,，\t]/).map(function (x) { return x.trim(); });
-      if (parts.length < 2) throw new Error("名单行格式应为：学号,姓名[,请假]：" + line);
-      out.push({ studentId: parts[0], name: parts[1], status: parts[2] === "请假" ? "请假" : "正常" });
-    });
+  function rosterTrim(v) { return String(v == null ? "" : v).replace(/^\ufeff/, "").trim(); }
+  function splitCsvLine(line) {
+    var out = [], cur = "", quoted = false;
+    for (var i = 0; i < line.length; i++) {
+      var c = line.charAt(i);
+      if (c === '"') {
+        if (quoted && line.charAt(i + 1) === '"') { cur += '"'; i++; }
+        else quoted = !quoted;
+      } else if (c === "," && !quoted) { out.push(cur.trim()); cur = ""; }
+      else cur += c;
+    }
+    out.push(cur.trim());
     return out;
+  }
+  function detectRosterDelimiter(line) {
+    var candidates = ["\t", ",", "，", ";"];
+    var best = ",";
+    var max = 0;
+    candidates.forEach(function (d) {
+      var n = (String(line).match(new RegExp(d === "\t" ? "\\t" : d, "g")) || []).length;
+      if (n > max) { best = d; max = n; }
+    });
+    return best;
+  }
+  function rosterStatus(value, headerName) {
+    var v = rosterTrim(value);
+    if (!v) return "正常";
+    if (v.indexOf("请假") >= 0) return "请假";
+    if (/请假/.test(headerName || "") && /^(是|true|1|√)$/i.test(v)) return "请假";
+    return "正常";
+  }
+  function rosterFromObjects(data) {
+    var arr = Array.isArray(data) ? data : ((data && (data.学生 || data.students || data.data)) || []);
+    if (!Array.isArray(arr)) return [];
+    return arr.map(function (o) {
+      var id = rosterTrim(o && (o.学号 || o.studentId || o.student_id || o.sid || o.id));
+      var name = rosterTrim(o && (o.姓名 || o.name));
+      var status = rosterTrim(o && (o.状态 || o.status || o.请假 || o.leave));
+      if (o && o.leave === true) status = "请假";
+      return { studentId: id, name: name, status: rosterStatus(status, "状态") };
+    }).filter(function (r) { return r.studentId && r.name; });
+  }
+  function rosterFromRows(rows) {
+    rows = (rows || []).map(function (row) {
+      return (Array.isArray(row) ? row : [row]).map(rosterTrim);
+    }).filter(function (row) { return row.some(function (c) { return c; }); });
+    if (!rows.length) throw new Error("名单文件里没有读到数据");
+    var header = rows[0];
+    var hasHeader = header.some(function (cell) { return /学号|姓名|student|name|专业|序号/i.test(cell); });
+    var idIdx = 0, nameIdx = 1, statusIdx = -1;
+    if (hasHeader) {
+      idIdx = header.findIndex(function (cell) { return /学号|student\s*id|studentid|sid|^id$|编号/i.test(cell); });
+      nameIdx = header.findIndex(function (cell) { return /姓名|^name$/i.test(cell); });
+      statusIdx = header.findIndex(function (cell) { return /状态|请假|status|leave/i.test(cell); });
+      if (idIdx < 0 || nameIdx < 0) throw new Error("名单文件应包含“学号”和“姓名”列");
+      rows = rows.slice(1);
+    } else {
+      var first = rows[0];
+      if (first.length >= 3 && /^\d+$/.test(first[0]) && /^[A-Za-z0-9_-]{3,}$/.test(first[1])) {
+        idIdx = 1; nameIdx = 2; statusIdx = 3;
+      } else {
+        statusIdx = 2;
+      }
+    }
+    var headerName = hasHeader && statusIdx >= 0 ? header[statusIdx] : "状态";
+    var out = [];
+    rows.forEach(function (row) {
+      var id = rosterTrim(row[idIdx]);
+      var name = rosterTrim(row[nameIdx]);
+      if (!id && !name) return;
+      if (!id || !name) return;
+      out.push({ studentId: id, name: name, status: statusIdx >= 0 ? rosterStatus(row[statusIdx], headerName) : "正常" });
+    });
+    if (!out.length) throw new Error("没有读到有效的学号/姓名行");
+    return out;
+  }
+  function parseRosterTextInput(text) {
+    var raw = String(text || "").replace(/^\ufeff/, "").trim();
+    if (!raw) throw new Error("请先粘贴名单或选择文件");
+    if (raw.charAt(0) === "[" || raw.charAt(0) === "{") {
+      var data;
+      try { data = JSON.parse(raw); } catch (e) { throw new Error("JSON 解析失败：" + e.message); }
+      var objects = rosterFromObjects(data);
+      if (!objects.length) throw new Error("JSON 中没有读到有效的学号/姓名");
+      return objects;
+    }
+    var lines = raw.split(/\r?\n/).filter(function (l) { return l.trim(); });
+    var delim = detectRosterDelimiter(lines[0]);
+    var rows = lines.map(function (line) {
+      return delim === "," ? splitCsvLine(line) : line.split(delim).map(rosterTrim);
+    });
+    return rosterFromRows(rows);
+  }
+  function parseRosterText() {
+    return parseRosterTextInput(byId("rosterText").value);
+  }
+  function loadXlsxLib() {
+    return new Promise(function (resolve, reject) {
+      if (window.XLSX) return resolve(window.XLSX);
+      var script = document.createElement("script");
+      script.src = "../vendor/xlsx.full.min.js";
+      script.onload = function () {
+        if (window.XLSX) resolve(window.XLSX);
+        else reject(new Error("Excel 解析组件加载后不可用"));
+      };
+      script.onerror = function () { reject(new Error("Excel 解析组件加载失败，请改用 CSV 上传")); };
+      document.head.appendChild(script);
+    });
+  }
+  async function parseRosterFile(file) {
+    var name = String(file.name || "").toLowerCase();
+    if (/\.(xls|xlsx)$/.test(name)) {
+      if (!window.XLSX) await loadXlsxLib();
+      var buffer = await file.arrayBuffer();
+      var workbook = window.XLSX.read(new Uint8Array(buffer), { type: "array" });
+      var sheetName = workbook.SheetNames[0];
+      if (!sheetName) throw new Error("工作簿中没有工作表");
+      var rows = window.XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, raw: false, defval: "" });
+      return rosterFromRows(rows);
+    }
+    var text = await file.text();
+    return parseRosterTextInput(text);
+  }
+  async function importRosterFile(file) {
+    try {
+      msg("courseMsg", "正在读取名单文件…");
+      var students = await parseRosterFile(file);
+      byId("rosterText").value = students.map(function (r) {
+        return r.studentId + "," + r.name + (r.status === "请假" ? ",请假" : "");
+      }).join("\n");
+      await api("/api/roster", { students: students });
+      msg("courseMsg", "已上传并保存名单，共 " + students.length + " 人", "ok");
+      restart();
+    } catch (err) { msg("courseMsg", "名单上传失败：" + (err && err.message ? err.message : String(err)), "err"); }
   }
   function localInputValue(date) {
     function p(n) { return (n < 10 ? "0" : "") + n; }
@@ -717,6 +877,11 @@
       restart();
     } catch (err) { msg("rulesMsg", err.message, "err"); }
   }
+  byId("rosterFile").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (file) importRosterFile(file);
+    e.target.value = "";
+  });
   byId("saveRoster").addEventListener("click", saveRoster);
   byId("createSession").addEventListener("click", createSession);
   byId("quickSession").addEventListener("click", quickSession);
@@ -739,6 +904,8 @@
   byId("endRound").addEventListener("click", endRound);
   byId("saveRules").addEventListener("click", saveRules);
   byId("dmStatRefresh").addEventListener("click", renderDmStats);
+  byId("exportStatsCsv").addEventListener("click", exportStatsCsv);
+  byId("exportLedgerCsv").addEventListener("click", exportLedgerCsv);
   byId("publish").addEventListener("click", publish);
   byId("withdraw").addEventListener("click", withdraw);
   byId("loginRoom").addEventListener("keydown", function (e) {

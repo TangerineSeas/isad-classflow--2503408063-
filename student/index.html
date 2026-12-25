@@ -44,10 +44,18 @@
     <button type="button" class="btn secondary small" id="switch">切换身份</button>
   </div>
 
+  <div class="classbar" id="sessionBar" hidden>
+    <div id="topSessionText" class="muted small"></div>
+    <div class="row" style="margin:0">
+      <button class="btn small" id="signInBtn">签到</button>
+      <button class="btn secondary small" id="signOutBtn">签退</button>
+    </div>
+  </div>
+
   <nav class="tabs" role="tablist" id="studentTabs" hidden>
     <button type="button" role="tab" data-tab="quiz" aria-selected="true">答题<span class="count-pill" id="quizCount" hidden></span></button>
     <button type="button" role="tab" data-tab="dm" aria-selected="false">弹幕<span class="count-pill" id="dmCount" hidden></span></button>
-    <button type="button" role="tab" data-tab="points" id="pointsTab" aria-selected="false" hidden>积分</button>
+    <button type="button" role="tab" data-tab="points" id="pointsTab" aria-selected="false" hidden>我的</button>
   </nav>
 
   <section class="card stage" data-panel="quiz" hidden>
@@ -67,6 +75,8 @@
     </div>
     <p class="msg" id="dmMsg" role="status"></p>
     <div id="danmakuBox" class="muted">加入课堂后显示</div>
+    <h3>当前弹幕问答</h3>
+    <div id="roundBox" class="muted small">暂无进行中的弹幕问答。</div>
   </section>
 
   <section class="card" data-panel="points" id="pointsPanel" hidden>
@@ -74,8 +84,6 @@
     <div class="row" style="margin-bottom:8px">
       <span>我的积分：<b id="myPoints">0</b></span>
       <span>在线：<b id="onlineCount">0</b></span>
-      <button class="btn" id="signInBtn">签到</button>
-      <button class="btn secondary" id="signOutBtn">签退</button>
     </div>
     <div id="sessionBox" class="muted small">加载课次信息…</div>
     <div id="myAttendanceBox" class="muted small"></div>
@@ -86,8 +94,6 @@
     <p class="muted small">弹幕颜色：每位学生按昵称固定颜色；命中问答有“命中”标签；已隐藏弹幕不显示。</p>
     <h3>在线学生</h3>
     <div id="onlineBox" class="muted small">暂无学生在线</div>
-    <h3>当前弹幕问答</h3>
-    <div id="roundBox" class="muted small">暂无进行中的弹幕问答。</div>
     <h3>积分排行榜</h3>
     <div id="leaderboardBox" class="muted small">加载中…</div>
     <h3>操作流水</h3>
@@ -110,7 +116,7 @@
     const mode = window.ClassFlowLive.mode;
     byId("backendSub").textContent = mode === "local"
       ? "本地演示后端 · 独立学生页面"
-      : (mode === "mqtt" ? "公共 MQTT 演示后端 · 独立学生页面" : "WorkBuddy Cloud · 独立学生页面");
+      : (mode === "mqtt" ? "公共 MQTT 演示后端 · 独立学生页面" : "独立学生页面");
   }
   const roomFromUrl = roomFromQuery("");
 
@@ -241,8 +247,12 @@
     return ({ present: "已签到", late: "迟到签到", early: "早退", leave: "请假", absent: "缺勤" }[status] || status || "");
   }
   function renderCommunity() {
-    if (!mqttFeatures || !joined) return;
+    if (!mqttFeatures || !joined) {
+      if (byId("sessionBar")) byId("sessionBar").hidden = true;
+      return;
+    }
     if (!state) {
+      if (byId("sessionBar")) byId("sessionBar").hidden = true;
       if (byId("rulesBox")) byId("rulesBox").textContent = "加载中…";
       return;
     }
@@ -253,6 +263,10 @@
     const session = state.currentSession || null;
     const phase = sessionPhase(session);
     const rec = myAttendanceFor(session);
+    byId("sessionBar").hidden = !session;
+    if (session) {
+      byId("topSessionText").textContent = session.name + (rec ? " · " + attendanceStatusText(rec.status) : " · 未签到");
+    }
     byId("sessionBox").innerHTML = session
       ? '当前课次：<b>' + esc(session.name) + "</b> · " + esc(new Date(session.startAt).toLocaleString("zh-CN")) + " — " + esc(new Date(session.endAt).toLocaleString("zh-CN")) +
         (phase && phase.canCheckin ? " · 签到开放" : (phase && phase.canCheckout ? " · 仅可签退" : " · 时间窗已关闭"))
@@ -274,7 +288,7 @@
     } else if (pending) {
       byId("deviceBox").textContent = "设备改绑申请已提交，等待教师批准（新设备）。";
     } else if (binding) {
-      byId("deviceBox").textContent = "设备已绑定：" + (binding.deviceId || "本地设备") + " · 学号 " + (binding.studentId || sid);
+      byId("deviceBox").textContent = "设备已绑定" + (studentId ? " · 学号 " + studentId : "");
     } else {
       byId("deviceBox").textContent = "设备绑定：提交课堂行为后由教师端记录；换设备需要教师批准。";
     }
@@ -411,6 +425,7 @@
     const quizTab = document.querySelector('[data-tab="quiz"]');
     const current = document.querySelector('[data-tab][aria-selected="true"]').getAttribute("data-tab");
     if (!joined) {
+      if (byId("sessionBar")) byId("sessionBar").hidden = true;
       document.querySelectorAll("[data-panel]").forEach(function (p) { p.hidden = true; });
       return;
     }
@@ -450,7 +465,7 @@
       setConn("连接中断", "err");
       byId("conn").title = err.message;
       const text = '<div class="msg err">读取失败：' + esc(err && err.message ? err.message : String(err)) +
-        '（页面会自动重试；请检查测试课堂号、WorkBuddy 权限或网络）</div>';
+        '（页面会自动重试；请检查网络或公共 MQTT broker 连接）</div>';
       byId("questionBox").innerHTML = text;
       byId("danmakuBox").innerHTML = text;
       console.error("[ClassFlow 学生端] 读取失败", err);

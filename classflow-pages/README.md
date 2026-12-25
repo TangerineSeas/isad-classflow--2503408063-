@@ -4,11 +4,10 @@
 
 - 教师端：`/teacher/`
 - 学生端：`/student/`
-- **默认后端**：公共 MQTT 演示 broker（不需要 WorkBuddy 测试课堂、不需要本机服务器）
-- 可选后端：WorkBuddy Cloud（`?backend=workbuddy`，仍未获得真实测试课堂验证）
-- 可选本地后端：`?backend=local&api=http://127.0.0.1:8787`（需要本机 `local-live` 服务）
+- **演示后端**：公共 MQTT 演示 broker（独立页面的默认路径）
+- 可选本地后端：`?backend=local&api=http://127.0.0.1:8787`（仅本机 local-live 调试使用）
 
-> 当前没有 WorkBuddy 测试课堂，所以真实 WorkBuddy 链路仍未验证。默认 MQTT 是演示用公共 broker：**无鉴权、数据公开，不要放真实个人信息**。教师页需要保持打开，作为在线人数、积分和问答轮次的汇总端。
+> 独立教师端/学生端统一使用公共 MQTT 演示后端：**无鉴权、数据公开，不要放真实个人信息**。教师页需要保持打开，作为在线人数、积分和问答轮次的汇总端。原项目主站的 A1/A4/A5 正式交付仍是 WorkBuddy 链路，和本演示页分开；独立页面不再在界面上提示 WorkBuddy。
 
 ## 默认 MQTT 演示后端
 
@@ -20,15 +19,19 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 ```
 
 - 两个页面可跨设备通信；
-- 无需 WorkBuddy 测试课堂；
 - 无需 `local-live/server.js` 或隧道；
 - 数据会发布到公共 broker 的临时 topic，带 room 隔离，但不是私密房间；
 - 教师页面关闭后，在线人数、积分、弹幕问答停止汇总。
 
 ## 界面
 
-教师端使用标签页：发题 / 统计 / 弹幕 / 积分 / 课程；学生端：答题 / 弹幕 / 积分。
-“积分”标签页包含在线人数、公开规则、弹幕问答、排行榜、操作流水和考勤入口；教师端“课程”标签页用于名单、课次、出勤、设备改绑和本地备份，弹幕标签页包含“有效弹幕统计”。
+教师端按上课动线使用标签页：**开课 / 互动 / 弹幕 / 记录**；学生端：**答题 / 弹幕 / 我的**。
+
+- **开课**：名单、名单文件上传、课次、出勤、设备改绑、本地备份；
+- **互动**：发题、当前题目统计、弹幕问答、统计 CSV 导出；
+- **弹幕**：弹幕管理、有效弹幕统计；
+- **记录**：在线人数、公开规则、排行榜、操作流水、记录 CSV 导出；
+- **学生端**：有课次时顶部直接显示签到/签退条；答题、弹幕、我的；弹幕问答提示在弹幕标签内；设备编号不下发给学生端页面。
 
 ## 实时课堂功能
 
@@ -63,6 +66,7 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 教师端“课程”标签页可以：
 
 - 粘贴名单：每行 `学号,姓名`，第三人可写“请假”；
+- 上传名单文件：支持 `.xlsx / .xls / .csv / .tsv / .txt / .json`，自动识别表头（如“序号、学号、姓名、专业、状态”），上传后自动保存并广播；Excel 解析组件按需加载；
 - 创建带开始/结束时间的课次，或点“即时课次”（自动创建一个从当前前1分钟到后4分钟的课次）；
 - 查看课次状态、名单出勤状态、缺勤/请假自动结算；
 - 查看和处理新设备改绑申请。
@@ -160,7 +164,7 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 1. 打开 `/student/`（或教师端的链接）；
 2. 填写同一课堂号、昵称；
 3. 进入后可在公开信息卡看到规则、在线人数、积分、排行榜和操作流水；
-4. 签到/签退；
+4. 有课次时在顶部签到/签退；
 5. 答题：先选选项，再点“确认提交”；确认前可改选；
 6. 发送弹幕；
 7. 教师发起弹幕问答后，按规则发送弹幕参与；轮次结束后查看结算；
@@ -171,7 +175,7 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 
 ```bash
 node classflow-pages/test/common.test.js          # 10 项适配层 mock
-node classflow-pages/test/pages-ui.test.js        # 4 项 WorkBuddy 页面 mock
+node classflow-pages/test/pages-ui.test.js        # 4 项兼容层页面 mock
 node classflow-pages/test/local-fallback-ui.test.js  # 4 项本地后端回退
 node classflow-pages/test/mqtt-ui.test.js         # 3 项基础 MQTT 流程
 node classflow-pages/test/mqtt-features.test.js   # 10 项在线/积分/问答/颜色
@@ -179,9 +183,11 @@ node classflow-pages/test/mqtt-rules-stats.test.js # 6 项规则配置/有效弹
 node classflow-pages/test/mqtt-course.test.js      # 9 项名单/课次/考勤/本地备份
 node classflow-pages/test/mqtt-device.test.js      # 6 项设备绑定/改绑
 node classflow-pages/test/mqtt-attendance.test.js  # 4 项迟到/早退时间窗
+node classflow-pages/test/mqtt-roster-upload.test.js # 3 项名单文件上传
+node classflow-pages/test/mqtt-ia.test.js          # 9 项课堂动线/交互结构
 ```
 
-`mqtt-*.test.js` 连接公共 broker，验证的是演示后端，不是 WorkBuddy。运行需要本机静态服务器：
+`mqtt-*.test.js` 连接公共 broker，验证的是公共 MQTT 演示后端。运行需要本机静态服务器：
 
 ```bash
 python3 -m http.server 8770 --bind 127.0.0.1
@@ -206,11 +212,12 @@ classflow-pages/
   test/mqtt-course.test.js
   test/mqtt-device.test.js
   test/mqtt-attendance.test.js
+  test/mqtt-roster-upload.test.js
+  test/mqtt-ia.test.js
 ```
 
 ## 限制与未验证项
 
-- WorkBuddy 真实云端发题/学生看到/42501 仍未验证（没有测试课堂）；
 - 公共 MQTT broker 无认证；topic 可能被他人订阅/发布；
 - 没有后台数据库；教师页面作为汇总端，关闭后在线统计/积分/轮次/课次结算停止；broker retained 消息可能保留上一场状态；
 - 课次结束5分钟后才会自动结算；教师页关闭时不会定时执行，下次打开自动补结算；
@@ -225,4 +232,6 @@ classflow-pages/
 - 题目答案键只在教师状态/教师主题中，但公共 broker 仍不是安全边界；
 - 每个课次签到/签退各一次；学生刷新后的 `signedOut` 局部只读状态会重置，但教师侧已记的考勤和积分不会重复；
 - 弹幕问答关键词在轮次进行中不向学生公开，轮次结束后公开；
-- 需要真实浏览器/设备验收前请先上传最新 `runtime-config.js` 和页面文件。
+- 需要真实浏览器/设备验收前请先上传最新 `runtime-config.js`、`common.js`、`teacher/index.html`、`student/index.html`；
+- 在 GitHub Pages 上如果旧链接/旧缓存带 `backend=local&api=...`，当前代码会自动切回公共 MQTT；本地 `localhost/127.0.0.1` 仍可使用 local 模式；
+- 名单文件上传目前只提取学号、姓名和请假状态；“专业/备注”等字段不会同步到教师端名单，只用于解析；名单文件读取在浏览器本地完成。

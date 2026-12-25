@@ -3,6 +3,72 @@
 > 格式：每次改动记录**改动文件 / 改动原因 / 验证命令 / 验证结果**四要素。
 > 版本号遵循语义化版本。提交 hash 来自本机 `git log`；未 push 到 GitHub 前，hash 只在本地有效。
 
+## [1.12.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `teacher/index.html` | 标签重排为“开课/互动/弹幕/记录”；互动合并发题、统计、弹幕问答；记录包含规则/排行/流水；新增统计 CSV、记录 CSV |
+| `student/index.html` | 标签改为“答题/弹幕/我的”；签到/签退移到顶部课次条；问答提示移到弹幕；隐藏设备编号，未填学号时不再把姓名当学号 |
+| `classflow-pages/style.css` | 保持顶部签到条/移动端布局 |
+| `classflow-pages/test/mqtt-ia.test.js` | 9 项教师端/学生端动线测试 |
+| `README.md`、`classflow-pages/README.md` | 更新动线、导出和演示说明 |
+
+### 改动原因
+
+按评审意见调整课堂动线：教师先开课再互动，学生有课次时顶部直接签到，积分/记录不再混入弹幕问答；补统计 CSV 和记录 CSV；同时去掉学生端设备编号显示，并清理独立演示页的 WorkBuddy 文案。
+
+### 验证命令
+
+```bash
+node classflow-pages/test/mqtt-ia.test.js
+node classflow-pages/test/mqtt-features.test.js
+node classflow-pages/test/mqtt-course.test.js
+node classflow-pages/test/mqtt-roster-upload.test.js
+node test/check.js
+```
+
+### 说明
+
+- 教师端默认进入“开课”；
+- 学生端签到/签退按钮在顶部，只有存在当前课次时出现；
+- 统计 CSV 和记录 CSV 都在教师端；
+- 独立页面已不再显示 WorkBuddy；正式 A1/A4/A5 的 WorkBuddy 基线只在根 README 的正式交付部分保留说明。
+
+## [1.11.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `teacher/index.html` | 新增教师端名单文件上传：Excel / CSV / TSV / TXT / JSON；自动识别表头并保存；Excel 组件按需加载 |
+| `classflow-pages/common.js` | GitHub Pages 上旧链接带 `backend=local` 时自动切回公共 MQTT；默认后端改为 MQTT；清理界面上的 WorkBuddy 文案 |
+| `classflow-pages/test/mqtt-roster-upload.test.js` | 3 项名单文件上传测试（CSV + XLSX） |
+| `classflow-pages/README.md`、`README.md` | 更新名单上传和 CDN 缓存说明 |
+
+### 改动原因
+
+用户反馈教师端不能像老师代码一样上传名单文件，且旧链接仍停留在 `backend=local` 导致页面打不开。补上教师端文件上传，并让 GitHub Pages 不再被旧 local 参数锁住。
+
+### 验证命令
+
+```bash
+node classflow-pages/test/mqtt-roster-upload.test.js
+node classflow-pages/test/mqtt-course.test.js
+node classflow-pages/test/pages-ui.test.js
+node classflow-pages/test/mqtt-features.test.js
+node test/check.js
+```
+
+### 说明
+
+- 支持 `.xlsx / .xls / .csv / .tsv / .txt / .json`；Excel 解析使用仓库已有 `vendor/xlsx.full.min.js`，仅在需要时加载；
+- 名单文件在浏览器本地解析，上传后只取学号、姓名、请假状态；
+- GitHub Pages 上的 `backend=local` 自动降级为 MQTT；localhost/127.0.0.1 保留本地模式；
+- 若浏览器仍缓存旧 HTML，需重新打开或使用带 `?v=...` 的新 URL；
+- 独立演示页不再显示 WorkBuddy 字样；原项目主站的 A1/A4/A5 正式 WorkBuddy 链路仍保留在根 README 的正式交付说明中。
+
 ## [1.10.0] - 2026-12-25
 
 ### 改动文件

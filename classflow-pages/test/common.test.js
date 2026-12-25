@@ -75,7 +75,7 @@ async function main() {
   const cloud = makeCloud();
   const session = new Map();
   const context = {
-    window: { ClassFlowCloud: cloud },
+    window: { ClassFlowCloud: cloud, CLASSFLOW_PAGES_BACKEND: "workbuddy" },
     sessionStorage: {
       getItem: (k) => (session.has(k) ? session.get(k) : null),
       setItem: (k, v) => session.set(k, String(v)),

@@ -116,11 +116,13 @@ async function main() {
       "document.getElementById('answerIndex').value='0';" +
       "document.getElementById('publish').click(); true");
     await waitFor(() => s1.evaluate("document.getElementById('questionBox').textContent.indexOf('积分测试题') >= 0"), 20000, "学生甲看到题目");
+    await waitFor(() => s1.evaluate("!!document.querySelector('[data-choice=\"0\"]')"), 10000, "学生甲选项");
     await s1.evaluate("document.querySelector('[data-choice=\"0\"]').click(); true");
-    await waitFor(() => s1.evaluate("!!document.querySelector('[data-confirm-answer]')"), 5000, "确认按钮");
+    await waitFor(() => s1.evaluate("!!document.querySelector('[data-confirm-answer]')"), 10000, "确认按钮");
     await s1.evaluate("document.querySelector('[data-confirm-answer]').click(); true");
+    await waitFor(() => s2.evaluate("!!document.querySelector('[data-choice=\"1\"]')"), 10000, "学生乙选项");
     await s2.evaluate("document.querySelector('[data-choice=\"1\"]').click(); true");
-    await waitFor(() => s2.evaluate("!!document.querySelector('[data-confirm-answer]')"), 5000, "确认按钮2");
+    await waitFor(() => s2.evaluate("!!document.querySelector('[data-confirm-answer]')"), 10000, "确认按钮2");
     await s2.evaluate("document.querySelector('[data-confirm-answer]').click(); true");
     await waitFor(() => s1.evaluate("document.getElementById('myPoints').textContent === '1.5'"), 15000, "学生甲答题 +1 后 1.5");
     check("正确答题 +1.0，错误不加分", await s2.evaluate("document.getElementById('myPoints').textContent === '0.0' || document.getElementById('myPoints').textContent === '0'") );

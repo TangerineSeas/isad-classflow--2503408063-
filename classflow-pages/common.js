@@ -7,8 +7,14 @@
   var ID_KEY = "classflow_pages_identity_v1";
   var identity = null;
   var pageParams = new URLSearchParams(location.search);
-  var backendMode = pageParams.get("backend") || window.CLASSFLOW_PAGES_BACKEND || "workbuddy";
+  var backendMode = pageParams.get("backend") || window.CLASSFLOW_PAGES_BACKEND || "mqtt";
   var localApiBase = pageParams.get("api") || window.CLASSFLOW_PAGES_API_BASE || "";
+  /* GitHub Pages 上旧链接/旧缓存里可能还带 backend=local&api=...；这种模式在 Pages 上没有可用后端。
+     自动回到公共 MQTT，避免教师端被锁在“本地演示后端”且看不到课程/积分。 */
+  if (/\.github\.io$/i.test(location.hostname) && backendMode === "local") {
+    backendMode = "mqtt";
+    localApiBase = "";
+  }
   var mqttBroker = pageParams.get("broker") || window.CLASSFLOW_PAGES_BROKER || "wss://broker.emqx.io:8084/mqtt";
   if (backendMode === "local" && !localApiBase &&
       (location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
@@ -26,7 +32,7 @@
 
   function trim(v) { return String(v == null ? "" : v).trim(); }
   function cloud() {
-    if (!window.ClassFlowCloud) throw new Error("WorkBuddy 数据层未加载");
+    if (!window.ClassFlowCloud) throw new Error("云端数据层未加载");
     return window.ClassFlowCloud;
   }
   function localApi(path, body) {
@@ -1125,7 +1131,7 @@
       return { ok: true };
     }
     if (pathname === "/api/end" || pathname === "/api/reset") {
-      throw new Error("WorkBuddy 云端模式不支持该操作");
+      throw new Error("当前后端模式不支持该操作");
     }
     throw new Error("未知接口：" + pathname);
   }
