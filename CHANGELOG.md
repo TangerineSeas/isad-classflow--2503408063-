@@ -3,6 +3,37 @@
 > 格式：每次改动记录**改动文件 / 改动原因 / 验证命令 / 验证结果**四要素。
 > 版本号遵循语义化版本。提交 hash 来自本机 `git log`；未 push 到 GitHub 前，hash 只在本地有效。
 
+## [1.15.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `projector/index.html` | 新增教材投影页：iframe 原教材 + MQTT 弹幕飘动层 + 课堂号输入/连接/暂停/清屏/全屏 |
+| `teacher/index.html` | 顶部增加“投影”入口，自动带当前课堂号 |
+| `classflow-pages/test/projector.test.js` | 2 项教材投影弹幕测试 |
+| `README.md`、`classflow-pages/README.md` | 更新投影模式说明 |
+
+### 改动原因
+
+用户希望教师投影原教材时能看到新学生端发出的弹幕；此前原教材和 MQTT 页面是两套链路。
+
+### 验证命令
+
+```bash
+node classflow-pages/test/projector.test.js
+node classflow-pages/test/mqtt-ia.test.js
+node test/check.js
+```
+
+### 说明
+
+- 投影页只订阅 `classflow-pages/<课堂号>/public`，学生仍在新 `/student/` 发弹幕；
+- 教师端“投影”会自动带当前课堂号，也可以手动输入课堂号；
+- 教师页面仍需保持打开作为汇总端；
+- 投影页不是修改原教材，原教材 `html教材/index.html` 保持原样；
+- 支持暂停新弹幕、清屏和全屏。
+
 ## [1.14.0] - 2026-12-25
 
 ### 改动文件

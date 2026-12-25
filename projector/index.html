@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClassFlow · 教材投影</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;overflow:hidden;background:#0f172a;font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;color:#e2e8f0}
+    .proj-bar{height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:#0b1626;border-bottom:1px solid #1e293b;position:relative;z-index:10}
+    .proj-title{font-weight:700;white-space:nowrap}
+    .proj-title small{font-weight:400;color:#94a3b8;margin-left:8px}
+    .proj-controls{display:flex;align-items:center;gap:8px;min-width:0}
+    .proj-controls input{width:120px;min-width:80px;height:36px;border:1px solid #334155;border-radius:8px;background:#0f172a;color:#e2e8f0;padding:0 10px;font:inherit}
+    .proj-controls button{height:36px;border:1px solid #334155;border-radius:8px;background:#17263c;color:#e2e8f0;padding:0 12px;font:inherit;font-size:.86rem;cursor:pointer}
+    .proj-controls button:hover{background:#22344e}
+    .proj-controls button.primary{background:#0f766e;border-color:#0f766e}
+    .proj-badge{font-size:.78rem;padding:4px 10px;border-radius:999px;background:#122c2a;color:#89dfc3;white-space:nowrap}
+    .proj-badge.err{background:#3a1d24;color:#fca5a5}
+    .proj-stage{position:fixed;top:58px;left:0;right:0;bottom:0}
+    #bookFrame{width:100%;height:100%;border:0;background:#fff}
+    #dmLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+    .proj-bullet{position:absolute;left:100%;white-space:nowrap;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.88);border:1px solid rgba(15,118,110,.18);box-shadow:0 3px 10px rgba(15,23,42,.18);font-weight:700;font-size:1.05rem;animation:projFly 9s linear forwards}
+    @keyframes projFly{from{transform:translateX(0)}to{transform:translateX(calc(-100vw - 100% - 150px))}}
+    @media (max-width:800px){.proj-bar{height:auto;min-height:58px;flex-wrap:wrap;padding:8px}.proj-stage{top:104px}.proj-title{width:100%}.proj-controls{width:100%;overflow-x:auto}.proj-controls input{flex:1;width:90px}}
+  </style>
+</head>
+<body>
+<header class="proj-bar">
+  <div class="proj-title">ClassFlow · 教材投影 <small id="roomLabel">未选择课堂</small></div>
+  <div class="proj-controls">
+    <span class="proj-badge" id="conn">未连接</span>
+    <input id="roomInput" maxlength="24" autocomplete="off" placeholder="课堂号">
+    <button class="primary" id="connectBtn" type="button">连接</button>
+    <button id="pauseBtn" type="button">暂停弹幕</button>
+    <button id="clearBtn" type="button">清屏</button>
+    <button id="fullBtn" type="button">全屏</button>
+  </div>
+</header>
+<div class="proj-stage">
+  <iframe id="bookFrame" src="../html教材/index.html" title="教材页面"></iframe>
+  <div id="dmLayer"></div>
+</div>
+<script src="../classflow-pages/mqtt.min.js"></script>
+<script src="../classflow-pages/runtime-config.js"></script>
+<script>
+(function () {
+  "use strict";
+  const byId = function (id) { return document.getElementById(id); };
+  const broker = (window.CLASSFLOW_PAGES_BROKER) || "wss://broker.emqx.io:8084/mqtt";
+  let room = "";
+  let topic = "";
+  let client = null;
+  let connected = false;
+  let paused = false;
+  let seen = null;
+
+  function setConn(text, err) {
+    const el = byId("conn");
+    el.textContent = text;
+    el.className = "proj-badge" + (err ? " err" : "");
+  }
+  function setRoom(value) {
+    room = String(value || "").trim();
+    byId("roomInput").value = room;
+    byId("roomLabel").textContent = room ? "课堂：" + room : "未选择课堂";
+  }
+  function spawn(d) {
+    if (paused) return;
+    const layer = byId("dmLayer");
+    const el = document.createElement("div");
+    el.className = "proj-bullet";
+    el.textContent = (d.nickname ? d.nickname + "：" : "") + d.text;
+    el.style.color = d.color || "#0f766e";
+    el.style.top = ((Number(d.id) % 7) * 38 + 20) + "px";
+    el.style.animationDuration = Math.max(7, Math.min(14, 6 + String(d.text).length / 12)) + "s";
+    layer.appendChild(el);
+    setTimeout(function () { el.remove(); }, 15000);
+  }
+  function onState(data) {
+    const rows = (data && Array.isArray(data.danmaku) ? data.danmaku : [])
+      .filter(function (d) { return d && d.visible !== false && d.id != null && d.text; });
+    if (!seen) {
+      seen = new Set(rows.map(function (d) { return String(d.id); }));
+      return;
+    }
+    rows.forEach(function (d) {
+      const id = String(d.id);
+      if (seen.has(id)) return;
+      seen.add(id);
+      spawn(d);
+    });
+  }
+  function connect() {
+    const target = byId("roomInput").value.trim();
+    if (!target) { setConn("请输入课堂号", true); byId("roomInput").focus(); return; }
+    setRoom(target);
+    try { history.replaceState(null, "", "?room=" + encodeURIComponent(target)); } catch (e) {}
+    if (!window.mqtt) { setConn("MQTT 客户端未加载", true); return; }
+    if (client) { try { client.end(true); } catch (e) {} }
+    seen = null;
+    topic = "classflow-pages/" + encodeURIComponent(target) + "/public";
+    connected = false;
+    setConn("连接中…");
+    client = window.mqtt.connect(broker, {
+      clientId: "cfprojector-" + Math.random().toString(36).slice(2, 10),
+      clean: true, reconnectPeriod: 2000, connectTimeout: 15000, resubscribe: true
+    });
+    client.on("connect", function () {
+      connected = true;
+      setConn("MQTT 已连接");
+      client.subscribe(topic, { qos: 1 });
+    });
+    client.on("reconnect", function () { setConn("重连中…"); });
+    client.on("close", function () { connected = false; setConn("连接中断", true); });
+    client.on("error", function (err) { setConn("连接错误", true); byId("conn").title = err && err.message ? err.message : ""; });
+    client.on("message", function (t, payload) {
+      if (t !== topic) return;
+      let data;
+      try { data = JSON.parse(payload.toString()); } catch (e) { return; }
+      onState(data);
+    });
+  }
+
+  byId("connectBtn").addEventListener("click", connect);
+  byId("roomInput").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); connect(); }
+  });
+  byId("pauseBtn").addEventListener("click", function () {
+    paused = !paused;
+    byId("pauseBtn").textContent = paused ? "继续弹幕" : "暂停弹幕";
+  });
+  byId("clearBtn").addEventListener("click", function () { byId("dmLayer").innerHTML = ""; });
+  byId("fullBtn").addEventListener("click", function () {
+    const root = document.documentElement;
+    if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    if (root.requestFullscreen) root.requestFullscreen();
+    else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+  });
+
+  const queryRoom = new URLSearchParams(location.search).get("room") || "";
+  setRoom(queryRoom);
+  if (queryRoom) connect();
+  else byId("roomInput").focus();
+})();
+</script>
+</body>
+</html>

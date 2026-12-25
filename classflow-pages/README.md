@@ -34,7 +34,8 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 - **学生端**：进入课堂后顶部始终显示签到/签退条；答题、弹幕、我的；弹幕问答提示在弹幕标签内；设备编号不下发给学生端页面。
 - 教师尚未创建课次时，学生第一次签到会自动创建“本次课堂”并完成签到；如果已有课次但不在时间窗，签到按钮禁用并说明原因。
 - 教师端“开课”里已导入名单但还没有课次时，也会显示考勤状态按钮；点击状态会自动创建本次课堂；教师可填写备注。
-- 页面顶部有“教材”入口，回到原来的 `html教材/index.html`。
+- 页面顶部有“教材”入口，回到原来的 `html教材/index.html`；
+- 教师端顶部有“投影”入口，打开 `/projector/?room=课堂号`：用 iframe 嵌入原教材，并把学生弹幕飘在教材上方。
 
 ## 实时课堂功能
 
@@ -194,6 +195,7 @@ node classflow-pages/test/mqtt-ia.test.js          # 10 项课堂动线/交互�
 node classflow-pages/test/mqtt-first-signin.test.js # 4 项进入即签到/自动课次
 node classflow-pages/test/mqtt-manual-attendance.test.js # 5 项人工考勤按钮/备注
 node classflow-pages/test/mqtt-rebind-button.test.js # 4 项学生端改绑按钮
+node classflow-pages/test/projector.test.js       # 2 项教材投影弹幕
 ```
 
 `mqtt-*.test.js` 连接公共 broker，验证的是公共 MQTT 演示后端。运行需要本机静态服务器：
@@ -207,6 +209,7 @@ python3 -m http.server 8770 --bind 127.0.0.1
 ```text
 teacher/index.html
 student/index.html
+projector/index.html
 classflow-pages/
   style.css
   common.js
@@ -226,6 +229,7 @@ classflow-pages/
   test/mqtt-first-signin.test.js
   test/mqtt-manual-attendance.test.js
   test/mqtt-rebind-button.test.js
+  test/projector.test.js
 ```
 
 ## 限制与未验证项

@@ -15,6 +15,7 @@
     </div>
     <span class="badge" id="conn">未进入</span>
     <a class="badge" href="../html教材/index.html" target="_blank" rel="noopener noreferrer" style="text-decoration:none">教材</a>
+    <a class="badge" id="projectorLink" href="../projector/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">投影</a>
   </div>
 </header>
 
@@ -530,6 +531,7 @@
     showTab(mqttFeatures ? "course" : "publish");
     byId("whoRoom").textContent = identity.room;
     byId("whoName").textContent = identity.nickname;
+    if (byId("projectorLink")) byId("projectorLink").href = "../projector/?room=" + encodeURIComponent(identity.room);
     renderLinks();
     setConn("连接中…", "");
     restart();

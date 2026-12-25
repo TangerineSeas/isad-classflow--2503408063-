@@ -75,6 +75,7 @@ async function main() {
     check("教师端默认停在开课页", await teacher.evaluate("!document.getElementById('coursePanel').hidden"));
     check("教师端有统计 CSV 和记录 CSV 按钮", await teacher.evaluate("!!document.getElementById('exportStatsCsv') && !!document.getElementById('exportLedgerCsv')"));
     check("教师端保留教材入口", await teacher.evaluate("!!document.querySelector('a[href*=\"html教材\"]')"));
+    check("教师端有当前课堂的教材投影入口", await teacher.evaluate("(function(){var a=document.getElementById('projectorLink');return a && a.href.indexOf('room=')>=0;})()"));
 
     await teacher.evaluate("document.getElementById('quickSession').click(); true");
     await waitFor(() => teacher.evaluate("document.getElementById('sessionMsg').textContent.indexOf('即时课次已创建') >= 0"), 15000, "创建课次");
