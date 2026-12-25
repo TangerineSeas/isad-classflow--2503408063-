@@ -3,6 +3,162 @@
 > 格式：每次改动记录**改动文件 / 改动原因 / 验证命令 / 验证结果**四要素。
 > 版本号遵循语义化版本。提交 hash 来自本机 `git log`；未 push 到 GitHub 前，hash 只在本地有效。
 
+## [1.10.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `classflow-pages/common.js` | 增加课次、名单、考勤、设备绑定数据模型；结算接口；本地备份；积分规则增加早退/请假/缺勤/连续迟到；签到/签退改为课次时间窗 |
+| `teacher/index.html` | 新增“课程”标签页：名单、课次、出勤、设备改绑、JSON 导出/导入；积分规则增加早退/请假/缺勤/连续迟到 |
+| `student/index.html` | 加入学号、设备绑定状态、当前课次/我的考勤；签到/签退改为课次时间窗；显示设备改绑等待/已绑定状态 |
+| `classflow-pages/test/mqtt-course.test.js` | 9 项名单/课次/缺勤请假/本地备份测试 |
+| `classflow-pages/test/mqtt-device.test.js` | 6 项设备绑定与改绑测试 |
+| `classflow-pages/test/mqtt-attendance.test.js` | 4 项迟到/早退时间窗测试 |
+| `classflow-pages/README.md`、`README.md` | 更新考勤、名单、设备绑定和本地持久化说明 |
+
+### 改动原因
+
+用户确认在公共 MQTT 架构下继续实现老师代码的第 1–4 项核心功能：课次时间窗、迟到/早退/请假/缺勤结算、学号名单/设备绑定（演示级）、本地持久化；不迁移“相同内容前20%热门组加分”算法。
+
+### 验证命令
+
+```bash
+node --check classflow-pages/common.js
+node classflow-pages/test/common.test.js
+node classflow-pages/test/pages-ui.test.js
+node classflow-pages/test/local-fallback-ui.test.js
+node classflow-pages/test/mqtt-ui.test.js
+node classflow-pages/test/mqtt-features.test.js
+node classflow-pages/test/mqtt-rules-stats.test.js
+node classflow-pages/test/mqtt-course.test.js
+node classflow-pages/test/mqtt-device.test.js
+node classflow-pages/test/mqtt-attendance.test.js
+node test/check.js
+```
+
+### 验证结果
+
+- 现有适配层 mock、页面 mock、本地回退、MQTT 基础、在线/积分/问答/颜色、规则配置/有效弹幕统计继续通过；
+- 名单/课次/考勤/本地备份 9 项通过；
+- 设备绑定/改绑 6 项通过；
+- 迟到/早退 4 项通过；
+- 根检查结果见本次最终运行。
+
+### 说明
+
+- 课次结束5分钟后由教师页自动结算；教师页关闭时下次打开补结算；
+- 设备绑定/教师审批只是演示级，公共 MQTT 无鉴权，不能作为真实考勤或防代签；
+- 本地持久化是教师浏览器 localStorage + JSON 导出/导入，不是服务器数据库；
+- 未做教师代签退/批量签退、平时分上限/勋章、课程名称/校历；
+- 未迁移老师代码的“相同内容前20%热门组加分”算法；关键词问答和有效弹幕统计保留。
+
+## [1.9.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `teacher/index.html`、`student/index.html` | 合并用户提供的标签页新版界面（课堂栏、复制学生链接、答题/弹幕/积分标签、移动端样式）并接回在线人数、积分、问答和颜色功能 |
+| `classflow-pages/common.js` | 增加教师端规则保存接口 `/api/rules`；规则版本化；保留旧动作规则版本；增加老师规则的有效弹幕统计函数 |
+| `classflow-pages/style.css` | 合并新版界面样式；恢复积分、颜色、规则编辑样式 |
+| `teacher/index.html` | 教师端新增“积分”标签页、规则编辑、弹幕问答、排行榜、流水；弹幕标签页新增有效弹幕统计 |
+| `student/index.html` | 学生端新增“积分”标签页（在线、签到/签退、规则、问答、排行榜、流水） |
+| `classflow-pages/test/mqtt-rules-stats.test.js` | 6 项规则配置/有效弹幕统计测试 |
+| `classflow-pages/README.md`、`README.md` | 更新界面、规则编辑、有效弹幕统计和限制说明 |
+
+### 改动原因
+
+用户提供了自己改版的标签页 UI，并要求继续“公共 MQTT + 保留新功能 + 部分模仿老师核心业务”。本次保留用户 UI，恢复功能，并模仿老师代码的“可编辑积分规则”和“有效弹幕统计（m 分钟 / n 名不同学生 / 同内容）”。
+
+### 验证命令
+
+```bash
+node --check classflow-pages/common.js
+node classflow-pages/test/common.test.js
+node classflow-pages/test/pages-ui.test.js
+node classflow-pages/test/local-fallback-ui.test.js
+node classflow-pages/test/mqtt-ui.test.js
+node classflow-pages/test/mqtt-features.test.js
+node classflow-pages/test/mqtt-rules-stats.test.js
+node test/check.js
+```
+
+### 验证结果
+
+- 适配层 mock：10 项通过；
+- WorkBuddy 页面 mock：4 项通过；
+- 本地回退 UI：4 项通过；
+- MQTT 基础流程：3 项通过；
+- 在线/积分/问答/颜色：10 项通过；
+- 规则配置/有效弹幕统计：6 项通过；
+- 根检查：24 通过 / 1 已知 WARN / 0 失败。
+
+### 说明
+
+- 仍未移植老师代码的课次时间窗、迟到/早退/请假/缺勤、学号名单/设备绑定和持久化数据库；
+- 老师代码的“相同内容前20%加分”没有替换我们保留的关键词弹幕问答；有效弹幕统计作为独立教师统计；
+- 公共 MQTT 仍无鉴权、数据公开，仅演示使用。
+
+## [1.8.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `classflow-pages/common.js` | MQTT 演示后端增加在线心跳、公开积分规则、成员积分、操作流水、签到/签退、弹幕问答轮次、前20%结算和弹幕颜色 |
+| `classflow-pages/runtime-config.js` | 默认后端切换为公共 MQTT；无测试课堂也可跨设备演示 |
+| `classflow-pages/mqtt.min.js` | 内置 MQTT 浏览器客户端 |
+| `teacher/index.html` | 教师端增加在线人数、规则、排行榜、流水、弹幕问答控制和命中结算 |
+| `student/index.html` | 学生端增加在线人数、签到/签退、规则、积分、流水、问答提示、彩色弹幕 |
+| `classflow-pages/style.css` | 积分、弹幕颜色点等样式 |
+| `classflow-pages/test/mqtt-ui.test.js` | 3 项 MQTT 基础流程测试 |
+| `classflow-pages/test/mqtt-features.test.js` | 10 项在线/积分/问答/颜色测试 |
+| `classflow-pages/README.md`、`README.md` | 更新演示后端、规则、限制和测试说明 |
+
+### 改动原因
+
+老师要求实时在线人数、学生行为统计、公开操作/积分规则、签到签退、弹幕问答前20%加分和弹幕颜色区分；且确认没有 WorkBuddy 测试课堂。因此默认改用公共 MQTT 演示后端，不依赖测试课堂、本机服务器或临时隧道。
+
+### 验证命令
+
+```bash
+node --check classflow-pages/common.js
+node classflow-pages/test/common.test.js
+node classflow-pages/test/pages-ui.test.js
+node classflow-pages/test/local-fallback-ui.test.js
+node classflow-pages/test/mqtt-ui.test.js
+node classflow-pages/test/mqtt-features.test.js
+node test/check.js
+```
+
+### 验证结果
+
+- 适配层 mock：10 项通过；
+- WorkBuddy 页面 mock：4 项通过；
+- 本地回退 UI：4 项通过；
+- MQTT 基础流程：3 项通过；
+- 在线/积分/问答/颜色：10 项通过；
+- 根检查：24 通过 / 1 已知 WARN / 0 失败；
+- **真实 WorkBuddy 云端仍未验证**（没有测试课堂）。
+
+### 规则默认值
+
+- 签到 +0.5（每堂课一次）
+- 签退 +0.5（每堂课一次，移出在线名单）
+- 答题正确 +1.0（每题一次，改选差额入流水）
+- 弹幕问答：全部关键词命中、每轮首次命中、按首次命中时间排序，`ceil(命中人数 × 20%)` 至少 1 人，+1.0，轮次结束后结算
+- 普通弹幕 0 分，仍记录和上墙
+- 弹幕按昵称固定颜色；命中问答有标签；隐藏弹幕不显示
+- 积分规则固定为 `DEFAULT_RULES`，本次没有教师端在线改规则 UI
+
+### 说明
+
+- 公共 MQTT broker 无鉴权、数据公开；不要放真实个人信息；
+- 教师页作为汇总端，关闭后在线/积分/问答停止汇总；
+- 不做“结束课堂”和整堂课汇总；
+- 页面上传后需要重新打开/强刷；GitHub Pages 开关已确认开启。
+
 ## [1.7.0] - 2026-12-18
 
 ### 改动文件

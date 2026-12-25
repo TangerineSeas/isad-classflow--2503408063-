@@ -176,7 +176,7 @@ http://localhost:8787/html教材/index.html?live=local&room=LOCAL01
 
 > 这个模块仅用于本地验收，**不替换正式 D1–D8 的 WorkBuddy 云端架构**；它也不能证明真实云端 RLS/42501 已验证。
 
-## 7.2 独立教师端/学生端页面（WorkBuddy Cloud，验收方案 A）
+## 7.2 独立教师端/学生端页面（公共 MQTT 演示后端 / WorkBuddy 可选）
 
 为验收准备的独立静态页面：
 
@@ -185,7 +185,7 @@ http://localhost:8787/html教材/index.html?live=local&room=LOCAL01
 /student/   学生端
 ```
 
-默认后端使用本机 `local-live` 的 HTTPS 隧道（没有 WorkBuddy 测试课堂时的回退），可切回 WorkBuddy Cloud。部署到 GitHub Pages 后地址为：
+默认后端使用公共 MQTT 演示 broker，不需要 WorkBuddy 测试课堂或本机隧道；获得测试课堂后可切回 WorkBuddy Cloud。部署到 GitHub Pages 后地址为：
 
 ```text
 https://<用户名>.github.io/<仓库名>/teacher/
@@ -194,7 +194,11 @@ https://<用户名>.github.io/<仓库名>/student/
 
 页面说明、限制和 mock 测试见 [`classflow-pages/README.md`](classflow-pages/README.md)。
 
-> 目前没有 WorkBuddy 测试课堂，**真实 WorkBuddy 云端发题/学生看到/答题/弹幕仍未验证**；已验证的是本地后端回退、适配层 mock 和页面 UI mock。WorkBuddy 现有三表没有结束课堂状态，本方案不包含“结束课堂”。不要把未验证写成已通过。
+> 目前没有 WorkBuddy 测试课堂，**真实 WorkBuddy 云端发题/学生看到/答题/弹幕仍未验证**；已验证的是公共 MQTT 演示后端、本地后端回退、适配层 mock 和页面 UI mock。WorkBuddy 现有三表没有结束课堂状态，本方案不包含“结束课堂”。不要把未验证写成已通过。
+
+当前 MQTT 演示页面已加入：在线人数与在线名单、公开规则/积分排行榜/操作流水、课次时间窗签到/签退、迟到/早退/请假/缺勤、答题正确、弹幕问答（全部关键词、首次命中排序、前20%结算）、弹幕按昵称分色和命中标记。规则与限制见 [`classflow-pages/README.md`](classflow-pages/README.md)。
+
+界面已合并为新版标签页：教师端“发题/统计/弹幕/积分/课程”，学生端“答题/弹幕/积分”。按老师代码部分模仿了可编辑积分规则、课次时间窗考勤、名单/设备绑定（演示级）、教师浏览器本地持久化/JSON 备份和有效弹幕统计（m 分钟 / n 名不同学生 / 同内容）；“相同内容前20%热门组加分”未迁移。
 
 ## 8. AI 使用声明
 

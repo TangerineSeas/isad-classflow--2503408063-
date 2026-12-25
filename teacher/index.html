@@ -18,9 +18,9 @@
 </header>
 
 <main class="wrap">
-  <section class="card" id="loginCard">
+  <section class="card gate" id="loginCard">
     <h2>进入教师端</h2>
-    <p class="muted small">本地回退演示可用课堂号 <code>LOCAL01</code>；WorkBuddy 模式必须使用老师提供的测试课堂号，不要使用默认生产课堂。</p>
+    <p class="muted small">输入课堂号和口令开始上课。本地演示课堂号：<code>LOCAL01</code></p>
     <div class="row">
       <label class="field grow" style="margin:0">
         <span>课堂号</span>
@@ -40,18 +40,29 @@
   </section>
 
   <div id="teacherApp" hidden>
-    <section class="card">
+    <div class="classbar">
+      <div>课堂 <b id="whoRoom"></b><span class="muted"> · <span id="whoName"></span></span></div>
+      <div id="links" class="links"><span class="muted">读取中…</span></div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="publish" aria-selected="true">发题<span class="count-pill" id="publishCount" hidden></span></button>
+      <button type="button" role="tab" data-tab="stats" aria-selected="false">统计<span class="count-pill" id="statsCount" hidden></span></button>
+      <button type="button" role="tab" data-tab="dm" aria-selected="false">弹幕<span class="count-pill" id="dmCount" hidden></span></button>
+      <button type="button" role="tab" data-tab="points" id="pointsTab" aria-selected="false" hidden>积分</button>
+      <button type="button" role="tab" data-tab="course" id="courseTab" aria-selected="false" hidden>课程</button>
+    </nav>
+    <div data-panel="publish">
+      <section class="card publish">
       <div class="row" style="justify-content:space-between">
         <div>
           <h2 style="margin:0">发布题目</h2>
-          <div class="muted small">当前课堂：<b id="whoRoom"></b> · 教师：<b id="whoName"></b></div>
         </div>
       </div>
       <label class="field">
         <span>题干</span>
         <textarea id="stem" rows="3" maxlength="300" placeholder="例如：需求分析阶段的核心产出是什么？"></textarea>
       </label>
-      <div class="grid" style="gap:8px">
+      <div class="opt-fields">
         <label class="field"><span>选项 A</span><input type="text" id="optA" maxlength="120" placeholder="需求规格说明书"></label>
         <label class="field"><span>选项 B</span><input type="text" id="optB" maxlength="120" placeholder="项目计划"></label>
         <label class="field"><span>选项 C（可不填）</span><input type="text" id="optC" maxlength="120" placeholder="测试报告"></label>
@@ -72,32 +83,123 @@
       </div>
       <p class="msg" id="publishMsg"></p>
     </section>
-
-    <div class="grid">
-      <section class="card">
+    </div>
+    <div data-panel="stats" hidden>
+      <section class="card stage">
         <h2>当前题目</h2>
         <div id="questionBox" class="muted">正在读取…</div>
         <h3>学生答案</h3>
         <div id="answersBox" class="muted small">正在读取…</div>
       </section>
-
+    </div>
+    <div data-panel="dm" hidden>
       <section class="card">
         <h2>弹幕管理</h2>
+        <p class="msg" id="hideMsg" role="status"></p>
         <div id="danmakuBox" class="muted">正在读取…</div>
       </section>
+      <section class="card mqtt-only" id="dmStatsCard" hidden>
+        <h2>有效弹幕统计（教师规则）</h2>
+        <p class="muted small">按 m 分钟时段统计：同一时段内不同学生发送完全相同内容的弹幕达到 n 人时，参与该内容的每位学生有效弹幕数 +1；同一时段同一内容每人只算一次；已隐藏弹幕不计。此统计独立于弹幕问答加分。</p>
+        <div class="row">
+          <label class="field"><span>m 分钟</span><input type="number" id="dmStatM" min="1" max="120" value="5"></label>
+          <label class="field"><span>至少 n 名学生</span><input type="number" id="dmStatN" min="1" max="50" value="3"></label>
+          <button class="btn secondary" id="dmStatRefresh" type="button">重新统计</button>
+        </div>
+        <div id="dmStatsBox" class="muted small">加载中…</div>
+      </section>
     </div>
-
-    <section class="card">
-      <h2>学生端链接</h2>
-      <p class="muted small">学生打开这个链接，输入课堂号和昵称进入。教师和学生必须在同一个课堂号。</p>
-      <div id="links" class="links"><span class="muted">读取中…</span></div>
-      <p class="note" id="backendNote" style="margin-top:10px">页面通过当前配置的数据后端通信。</p>
-    </section>
+    <div data-panel="points" id="pointsPanel" hidden>
+      <section class="card mqtt-only" id="overviewCard" hidden>
+        <h2>课堂公开信息</h2>
+        <div class="stat-grid">
+          <div class="stat"><b id="onlineCount">0</b><span>在线人数</span></div>
+          <div class="stat"><b id="studentCount">0</b><span>学生人数</span></div>
+          <div class="stat"><b id="actionCount">0</b><span>操作记录</span></div>
+        </div>
+        <h3>在线学生</h3>
+        <div id="onlineBox" class="muted small">暂无学生在线</div>
+        <h3>公开积分规则 <span class="tag" id="ruleVersion"></span></h3>
+        <div id="rulesBox" class="muted small">加载中…</div>
+        <details class="rule-edit">
+          <summary>调整积分规则（仅教师；只影响之后的行为，旧流水保留）</summary>
+          <div class="row rule-inputs">
+            <label class="field"><span>签到</span><input type="number" id="ruleSignIn" step="0.1" min="-1000" max="1000"></label>
+            <label class="field"><span>签退</span><input type="number" id="ruleSignOut" step="0.1" min="-1000" max="1000"></label>
+            <label class="field"><span>答题正确</span><input type="number" id="ruleAnswerCorrect" step="0.1" min="-1000" max="1000"></label>
+            <label class="field"><span>问答奖励</span><input type="number" id="ruleDanmakuAward" step="0.1" min="-1000" max="1000"></label>
+            <label class="field"><span>前百分比</span><input type="number" id="ruleDanmakuPercent" step="1" min="1" max="100"></label>
+            <label class="field"><span>早退</span><input type="number" id="ruleEarly" step="0.1" min="-1000" max="1000"></label>
+            <label class="field"><span>请假</span><input type="number" id="ruleLeave" step="0.1" min="-1000" max="1000"></label>
+            <label class="field"><span>缺勤</span><input type="number" id="ruleAbsence" step="0.1" min="-1000" max="1000"></label>
+            <label class="field"><span>每两次迟到</span><input type="number" id="ruleLatePair" step="0.1" min="-1000" max="1000"></label>
+          </div>
+          <div class="row"><button class="btn secondary" id="saveRules" type="button">保存规则</button><span class="msg" id="rulesMsg"></span></div>
+        </details>
+        <p class="muted small">弹幕颜色：每位学生按昵称固定颜色；命中问答有“命中”标签；已隐藏弹幕为灰色。</p>
+      </section>
+      <section class="card mqtt-only" id="roundCard" hidden>
+        <h2>弹幕问答</h2>
+        <p class="muted small">规则：全部关键词命中（忽略空格、标点、英文大小写）；同一学生每轮只算第一次命中；按首次命中时间排序，前 <code>ceil(命中人数 × 百分比)</code>（至少1人）加分；轮次结束后结算。</p>
+        <label class="field"><span>问题</span><input type="text" id="roundQuestion" maxlength="200" placeholder="例如：需求分析的核心产出是什么？"></label>
+        <label class="field"><span>参考关键词（多个用逗号或换行分隔，全部命中才算）</span><textarea id="roundKeywords" rows="2" placeholder="需求规格说明书,需求分析"></textarea></label>
+        <div class="row">
+          <button class="btn" id="startRound">发起本轮</button>
+          <button class="btn secondary" id="endRound">结束并结算</button>
+        </div>
+        <p class="msg" id="roundMsg"></p>
+        <div id="roundBox" class="muted">暂无进行中的弹幕问答。</div>
+      </section>
+      <div class="grid mqtt-only" id="communityGrid" hidden>
+        <section class="card">
+          <h2>积分排行榜</h2>
+          <div id="leaderboardBox" class="muted small">加载中…</div>
+        </section>
+        <section class="card">
+          <h2>操作流水</h2>
+          <div id="ledgerBox" class="muted small">加载中…</div>
+        </section>
+      </div>
+    </div>
+    <div data-panel="course" id="coursePanel" hidden>
+      <section class="card mqtt-only" id="courseCard" hidden>
+        <h2>课程名单与课次</h2>
+        <p class="muted small">演示级：名单/学号/设备绑定通过公共 MQTT 和教师浏览器校验，不能作为真实防代签或成绩证明。</p>
+        <label class="field"><span>名单（每行：学号,姓名[,请假]；例如 202601,张三；李四请假则写 202602,李四,请假）</span><textarea id="rosterText" rows="6" placeholder="202601,张三"></textarea></label>
+        <div class="row"><button class="btn" id="saveRoster" type="button">保存名单</button><span class="msg" id="courseMsg"></span></div>
+        <h3>课次</h3>
+        <div class="row">
+          <label class="field"><span>课次名称</span><input type="text" id="sessionName" maxlength="40" placeholder="第 1 次课"></label>
+          <label class="field"><span>开始时间</span><input type="datetime-local" id="sessionStart"></label>
+          <label class="field"><span>结束时间</span><input type="datetime-local" id="sessionEnd"></label>
+        </div>
+        <div class="row">
+          <button class="btn" id="createSession" type="button">创建课次</button>
+          <button class="btn secondary" id="quickSession" type="button">即时课次（自动2分钟）</button>
+          <button class="btn secondary" id="settleNow" type="button">结算已结束课次</button>
+        </div>
+        <p class="msg" id="sessionMsg"></p>
+        <div id="sessionsBox" class="muted small">暂无课次。</div>
+        <h3>出勤</h3>
+        <div id="attendanceBox" class="muted small">暂无出勤记录。</div>
+        <h3>设备改绑申请</h3>
+        <div id="rebindBox" class="muted small">暂无申请。</div>
+        <h3>本地持久化与备份</h3>
+        <p class="muted small">教师浏览器会自动保存课堂数据并尝试恢复；换电脑/清浏览器数据会丢失。可导出 JSON 手动备份；公共 MQTT 无持久化数据库。</p>
+        <div class="row">
+          <button class="btn secondary" id="exportData" type="button">导出 JSON</button>
+          <label class="field"><span>导入 JSON 备份</span><input type="file" id="importFile" accept=".json,application/json"></label>
+        </div>
+        <p class="msg" id="persistMsg"></p>
+      </section>
+    </div>
+    <p class="muted small" id="backendNote">页面通过当前配置的数据后端通信。</p>
   </div>
 </main>
 
 <footer class="foot">ClassFlow · 教师端</footer>
 
+<script src="../classflow-pages/mqtt.min.js"></script>
 <script src="../classflow-pages/runtime-config.js"></script>
 <script src="../classflow-cloud.js"></script>
 <script src="../classflow-pages/common.js"></script>
@@ -106,12 +208,17 @@
   "use strict";
   const { esc, api, timeText, roomFromQuery, byId, setIdentity, getIdentity, checkTeacherCode, studentUrl } = window.ClassFlowLive;
 
-  const isLocal = window.ClassFlowLive.mode === "local";
+  const mode = window.ClassFlowLive.mode;
+  const mqttFeatures = mode === "mqtt";
+  const isLocal = mode === "local";
   if (isLocal) byId("backendSub").textContent = "本地演示后端 · 独立教师页面";
+  else if (mode === "mqtt") byId("backendSub").textContent = "公共 MQTT 演示后端 · 独立教师页面";
   else byId("backendSub").textContent = "WorkBuddy Cloud · 独立教师页面";
   byId("backendNote").textContent = isLocal
     ? "页面通过本地演示后端通信；不连接 WorkBuddy。"
-    : "页面通过 WorkBuddy Cloud 通信；本页面不连接 local-live 服务器。";
+    : (mode === "mqtt"
+      ? "页面通过公共 MQTT 演示后端通信；无需测试课堂；数据公开，勿放敏感信息。"
+      : "页面通过 WorkBuddy Cloud 通信；本页面不连接 local-live 服务器。");
 
   let identity = getIdentity();
   let state = null;
@@ -130,6 +237,22 @@
     el.textContent = text || "";
     el.className = "msg" + (cls ? " " + cls : "");
   }
+  function showTab(name) {
+    document.querySelectorAll("[data-tab]").forEach(function (b) {
+      b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === name));
+    });
+    document.querySelectorAll("[data-panel]").forEach(function (p) {
+      p.hidden = p.getAttribute("data-panel") !== name;
+    });
+  }
+  document.querySelectorAll("[data-tab]").forEach(function (b) {
+    b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); });
+  });
+  function count(id, n) {
+    const el = byId(id);
+    el.textContent = n;
+    el.hidden = !n;
+  }
   function renderLinks() {
     const box = byId("links");
     if (!box || !identity) return;
@@ -137,14 +260,133 @@
     box.textContent = "";
     const row = document.createElement("div");
     row.className = "link-row";
-    const tag = document.createElement("span");
-    tag.className = "tag";
-    tag.textContent = "学生端";
+    const tag = document.createElement("button");
+    tag.type = "button";
+    tag.className = "btn secondary small";
+    tag.textContent = "复制学生链接";
+    tag.addEventListener("click", function () {
+      const done = function (t) { tag.textContent = t; setTimeout(function () { tag.textContent = "复制学生链接"; }, 1500); };
+      if (!navigator.clipboard) return done("请手动复制");
+      navigator.clipboard.writeText(url).then(function () { done("已复制"); }, function () { done("请手动复制"); });
+    });
     const code = document.createElement("code");
     code.textContent = url;
     row.appendChild(tag);
     row.appendChild(code);
     box.appendChild(row);
+  }
+  function fmtDelta(n) {
+    const v = Number(n) || 0;
+    return (v > 0 ? "+" : "") + v.toFixed(2).replace(/\.00$/, "").replace(/(\.\d)0$/, "$1");
+  }
+  function syncRuleInputs(force) {
+    if (!state || !state.rules) return;
+    const r = state.rules;
+    [["ruleSignIn", r.signIn], ["ruleSignOut", r.signOut], ["ruleAnswerCorrect", r.answerCorrect],
+      ["ruleDanmakuAward", r.danmakuAward], ["ruleDanmakuPercent", r.danmakuPercent],
+      ["ruleEarly", r.early], ["ruleLeave", r.leave], ["ruleAbsence", r.absence], ["ruleLatePair", r.latePair]].forEach(function (pair) {
+      const el = byId(pair[0]);
+      if (!el) return;
+      if (!force && document.activeElement === el) return;
+      el.value = String(pair[1] == null ? "" : pair[1]);
+    });
+  }
+  function renderRules() {
+    const box = byId("rulesBox");
+    if (!state) { box.textContent = "加载中…"; return; }
+    const r = state.rules || {};
+    byId("ruleVersion").textContent = "v" + (r.version || "-");
+    box.innerHTML = '<ul class="rules-list">' +
+      '<li>进入课堂：在线心跳，不加分。</li>' +
+      '<li>签到：<b>+' + r.signIn + '</b>，每堂课一次。</li>' +
+      '<li>签退：<b>+' + r.signOut + '</b>，每堂课一次，并移出在线名单。</li>' +
+      '<li>答题正确：<b>+' + r.answerCorrect + '</b>，每题一次；改选按最终答案重算。</li>' +
+      '<li>弹幕问答：全部关键词命中；首次命中排序；前 <b>ceil(命中人数 × ' + r.danmakuPercent + '%)</b>（至少1人）<b>+' + r.danmakuAward + '</b>；结束后结算。</li>' +
+      '<li>早退：<b>' + (Number(r.early) >= 0 ? "+" : "") + r.early + '</b>；在课次结束前5分钟之后签退按正常签退。请假：<b>' + (Number(r.leave) >= 0 ? "+" : "") + r.leave + '</b>；缺勤：<b>' + (Number(r.absence) >= 0 ? "+" : "") + r.absence + '</b>；每累计两次迟到：<b>' + (Number(r.latePair) >= 0 ? "+" : "") + r.latePair + '</b>。</li>' +
+      '<li>普通弹幕：0 分，照常记录和上墙。</li>' +
+      '</ul>';
+    syncRuleInputs(false);
+  }
+  function renderOverview() {
+    if (!mqttFeatures || !state) return;
+    const online = state.online && typeof state.online === "object" && !Array.isArray(state.online)
+      ? Object.keys(state.online) : (Array.isArray(state.online) ? state.online : []);
+    const members = state.members || {};
+    byId("onlineCount").textContent = String(online.length);
+    byId("studentCount").textContent = String(Object.keys(members).length);
+    byId("actionCount").textContent = String((state.actions || []).length);
+    byId("onlineBox").innerHTML = online.length ? online.map(function (name) {
+      const m = members[name] || {};
+      return '<span class="tag" style="border-left:4px solid ' + esc(m.color || "#64748b") + '">' + esc(name) + "</span>";
+    }).join(" ") : "暂无学生在线";
+    renderRules();
+  }
+  function renderRound() {
+    if (!mqttFeatures) return;
+    const box = byId("roundBox");
+    if (!state) { box.textContent = "加载中…"; return; }
+    let r = (state.rounds || []).filter(function (x) { return x.id === state.activeRoundId; })[0];
+    const isActive = !!r;
+    if (!r) {
+      const ended = (state.rounds || []).filter(function (x) { return x.status === "ended"; });
+      r = ended.length ? ended[ended.length - 1] : null;
+    }
+    byId("startRound").disabled = isActive;
+    byId("endRound").disabled = !isActive;
+    if (!r) { box.textContent = "暂无进行中的弹幕问答。"; return; }
+    const matches = (r.matches || []).map(function (m) {
+      return '<div class="item"><div><span class="who">' + esc(m.nickname) + '</span>' +
+        '<div class="text">' + esc(m.text) + '</div></div><span class="when">' + esc(timeText(m.at)) + "</span></div>";
+    }).join("");
+    const awards = (r.awards || []).map(function (a) {
+      return '<span class="tag ok">第' + a.rank + "名 " + esc(a.nickname) + " +" + a.delta + "</span>";
+    }).join(" ");
+    box.innerHTML = '<div class="item" style="display:block"><div><span class="who">' + esc(r.question) + "</span>" +
+      ' <span class="tag">' + (r.status === "active" ? "进行中" : "已结束") + "</span></div>" +
+      '<div class="muted small">关键词（仅教师端）：' + esc((r.keywords || []).join(" / ")) +
+      " · 前" + r.percent + "% · +" + r.points + "</div>" +
+      '<div class="muted small">命中 ' + (r.matches || []).length + " 人" +
+      (awards ? " · 结算：" + awards : "") + "</div>" +
+      (matches ? '<div class="list">' + matches + "</div>" : '<div class="muted small">还没有命中弹幕。</div>') +
+      "</div>";
+  }
+  function renderLeaderboard() {
+    if (!mqttFeatures || !state) return;
+    const members = state.members || {};
+    const list = Object.keys(members).map(function (name) {
+      const m = members[name];
+      return { name: name, points: Number(m.points) || 0, color: m.color || "#64748b", signedIn: !!m.signedIn, signedOut: !!m.signedOut };
+    }).sort(function (a, b) { return b.points - a.points || a.name.localeCompare(b.name, "zh"); });
+    byId("leaderboardBox").innerHTML = list.length ? list.map(function (m, i) {
+      return '<div class="item"><div><span class="dm-dot" style="background:' + esc(m.color) + '"></span>' +
+        '<span class="who">' + (i + 1) + ". " + esc(m.name) + "</span>" +
+        (m.signedIn ? ' <span class="tag ok">已签到</span>' : "") +
+        (m.signedOut ? ' <span class="tag">已签退</span>' : "") +
+        '</div><b class="delta">' + m.points.toFixed(1) + "</b></div>";
+    }).join("") : "暂无学生积分记录。";
+  }
+  function renderLedger() {
+    if (!mqttFeatures || !state) return;
+    const actions = (state.actions || []).slice().reverse().slice(0, 100);
+    byId("ledgerBox").innerHTML = actions.length ? actions.map(function (a) {
+      const sign = Number(a.delta) > 0 ? "+" : "";
+      return '<div class="item"><div><span class="when">' + esc(timeText(a.time)) + "</span> " +
+        '<b>' + esc(a.nickname) + '</b> <span class="tag">' + esc(a.label) + "</span>" +
+        '<div class="text">' + esc(a.detail) + '</div></div>' +
+        '<b class="delta' + (Number(a.delta) < 0 ? " neg" : "") + '">' + sign + (Number(a.delta) || 0).toFixed(1) + "</b></div>";
+    }).join("") : "暂无操作记录。";
+  }
+  function renderDmStats() {
+    if (!mqttFeatures) return;
+    const box = byId("dmStatsBox");
+    if (!state) { box.textContent = "加载中…"; return; }
+    const m = parseInt((byId("dmStatM") && byId("dmStatM").value) || "5", 10) || 5;
+    const n = parseInt((byId("dmStatN") && byId("dmStatN").value) || "3", 10) || 3;
+    const rows = window.ClassFlowLive.effectiveDanmakuStats(state.danmaku || [], m, n);
+    box.innerHTML = rows.length ? rows.map(function (r, i) {
+      return '<div class="item"><div><span class="who">' + (i + 1) + ". " + esc(r.name) +
+        '</span></div><span class="muted small">有效 ' + r.valid + " / 总数 " + r.total + "</span></div>";
+    }).join("") : "暂无有效弹幕统计。";
   }
   function renderQuestion() {
     const box = byId("questionBox");
@@ -192,8 +434,10 @@
     if (!state.danmaku.length) { box.innerHTML = '<div class="muted">还没有学生弹幕。</div>'; return; }
     const rows = state.danmaku.slice().reverse().map(function (d) {
       return '<div class="item' + (d.visible === false ? " hidden" : "") + '">' +
-        '<div><span class="who">' + esc(d.nickname) + "</span>" +
-          (d.visible === false ? ' <span class="tag">已隐藏</span>' : '') +
+        '<div><span class="dm-dot" style="background:' + esc(d.color || "#64748b") + '"></span>' +
+        '<span class="who">' + esc(d.nickname) + "</span>" +
+          (d.visible === false ? ' <span class="tag">已隐藏</span>' : "") +
+          (d.matched ? ' <span class="tag ok">问答命中</span>' : "") +
           '<div class="text">' + esc(d.text) + "</div>" +
           '<span class="when">' + esc(timeText(d.createdAt)) + "</span></div>" +
         (d.visible === false ? "" : '<button class="btn secondary small" data-hide="' + esc(d.id) + '">隐藏</button>') +
@@ -211,6 +455,16 @@
   function render() {
     renderQuestion();
     renderDanmaku();
+    if (mqttFeatures) {
+      renderOverview();
+      renderRound();
+      renderLeaderboard();
+      renderLedger();
+      renderDmStats();
+      renderCourse();
+    }
+    count("statsCount", state && state.stats ? state.stats.total : 0);
+    count("dmCount", state ? state.danmaku.filter(function (d) { return d.visible !== false; }).length : 0);
   }
   async function pollOnce() {
     if (!identity || identity.role !== "teacher") return;
@@ -220,13 +474,13 @@
       if (gen !== generation) return;
       state = data;
       render();
-      setConn("云端已连接", "");
+      setConn(mqttFeatures ? "MQTT 已连接" : "已连接", "");
     } catch (err) {
       if (gen !== generation) return;
       setConn("连接中断", "err");
       byId("conn").title = err.message;
       controlError(err);
-      console.error("[ClassFlow 教师端] WorkBuddy 读取失败", err);
+      console.error("[ClassFlow 教师端] 读取失败", err);
     }
     if (gen === generation) timer = setTimeout(pollOnce, window.ClassFlowLive.config.pollMs);
   }
@@ -240,6 +494,9 @@
   function showApp() {
     byId("loginCard").hidden = true;
     byId("teacherApp").hidden = false;
+    document.querySelectorAll(".mqtt-only").forEach(function (el) { el.hidden = !mqttFeatures; });
+    if (byId("pointsTab")) byId("pointsTab").hidden = !mqttFeatures;
+    if (byId("courseTab")) byId("courseTab").hidden = !mqttFeatures;
     byId("whoRoom").textContent = identity.room;
     byId("whoName").textContent = identity.nickname;
     renderLinks();
@@ -279,8 +536,9 @@
       byId("stem").value = "";
       ["optA", "optB", "optC", "optD"].forEach(function (id) { byId(id).value = ""; });
       byId("answerIndex").value = "0";
-      msg("publishMsg", "已发布到 WorkBuddy Cloud", "ok");
+      msg("publishMsg", "题目已发布", "ok");
       restart();
+      showTab("stats");
     } catch (err) {
       msg("publishMsg", err.message, "err");
     }
@@ -298,10 +556,189 @@
     try {
       await api("/api/danmaku/hide", { room: identity.room, id: parseInt(id, 10) });
       restart();
-    } catch (err) { msg("publishMsg", err.message, "err"); }
+    } catch (err) { msg("hideMsg", err.message, "err"); }
   }
 
   byId("enterTeacher").addEventListener("click", enterTeacher);
+  function parseRosterText() {
+    var out = [];
+    String(byId("rosterText").value || "").split(/\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line) return;
+      var parts = line.split(/[,，\t]/).map(function (x) { return x.trim(); });
+      if (parts.length < 2) throw new Error("名单行格式应为：学号,姓名[,请假]：" + line);
+      out.push({ studentId: parts[0], name: parts[1], status: parts[2] === "请假" ? "请假" : "正常" });
+    });
+    return out;
+  }
+  function localInputValue(date) {
+    function p(n) { return (n < 10 ? "0" : "") + n; }
+    return date.getFullYear() + "-" + p(date.getMonth() + 1) + "-" + p(date.getDate()) + "T" + p(date.getHours()) + ":" + p(date.getMinutes());
+  }
+  function sessionStatus(session) {
+    if (session.settled) return "已结算";
+    var now = Date.now(), start = Date.parse(session.startAt), end = Date.parse(session.endAt);
+    if (now < start - 5 * 60000) return "未开始";
+    if (now <= end) return "可签到/签退";
+    if (now <= end + 5 * 60000) return "可签退";
+    return "待结算";
+  }
+  function renderCourse() {
+    if (!mqttFeatures || !state) return;
+    if (document.activeElement !== byId("rosterText")) {
+      byId("rosterText").value = (state.roster || []).map(function (r) {
+        return r.studentId + "," + r.name + (r.status === "请假" ? ",请假" : "");
+      }).join("\n");
+    }
+    var sessions = (state.sessions || []).slice().sort(function (a, b) { return Date.parse(b.startAt) - Date.parse(a.startAt); });
+    byId("sessionsBox").innerHTML = sessions.length ? sessions.map(function (s) {
+      return '<div class="item"><div><span class="who">' + esc(s.name) + "</span> " +
+        '<span class="tag">' + esc(sessionStatus(s)) + "</span>" +
+        '<div class="text">' + esc(new Date(s.startAt).toLocaleString("zh-CN")) + " — " + esc(new Date(s.endAt).toLocaleString("zh-CN")) + "</div></div></div>";
+    }).join("") : "暂无课次。";
+    var roster = state.roster || [];
+    var sessionsSorted = sessions.slice();
+    var target = state.currentSession || sessionsSorted[0] || null;
+    var att = target ? (state.attendance || []).filter(function (a) { return String(a.sessionId) === String(target.id); }) : [];
+    if (!target) {
+      byId("attendanceBox").textContent = roster.length ? "暂无课次，创建课次后查看出勤。" : "请先保存名单并创建课次。";
+    } else if (!roster.length) {
+      byId("attendanceBox").textContent = "尚未导入名单；已有签到记录时才会显示。";
+    } else {
+      byId("attendanceBox").innerHTML = '<div class="muted small">课次：' + esc(target.name) + "</div>" + roster.map(function (r) {
+        var rec = att.filter(function (a) { return a.name === r.name; })[0];
+        var status = rec ? ({ present: "已签到", late: "迟到", early: "早退", leave: "请假", absent: "缺勤" }[rec.status] || rec.status) : "未签到";
+        return '<div class="item"><div><span class="who">' + esc(r.name) + '</span> <span class="muted small">' + esc(r.studentId) + "</span>" +
+          (r.status === "请假" ? ' <span class="tag">名单请假</span>' : "") + '</div><span class="tag">' + esc(status) + "</span></div>";
+      }).join("");
+    }
+    var pending = (state.rebindRequests || []).filter(function (r) { return r.status === "pending"; });
+    byId("rebindBox").innerHTML = pending.length ? pending.map(function (r) {
+      return '<div class="item"><div><b>' + esc(r.name) + '</b> <span class="muted small">' + esc(r.studentId) + " · " + esc(r.deviceId) + "</span></div>" +
+        '<span><button class="btn small" data-rebind-approve="' + esc(r.id) + '">批准</button> ' +
+        '<button class="btn secondary small" data-rebind-reject="' + esc(r.id) + '">拒绝</button></span></div>';
+    }).join("") : "暂无改绑申请。";
+  }
+  async function saveRoster() {
+    try {
+      var students = parseRosterText();
+      await api("/api/roster", { students: students });
+      msg("courseMsg", "名单已保存，共 " + students.length + " 人", "ok");
+      restart();
+    } catch (err) { msg("courseMsg", err.message, "err"); }
+  }
+  async function createSession() {
+    try {
+      var start = byId("sessionStart").value, end = byId("sessionEnd").value;
+      if (!start || !end) throw new Error("请填写开始和结束时间");
+      await api("/api/sessions", {
+        name: byId("sessionName").value.trim() || "课次",
+        startAt: new Date(start).toISOString(), endAt: new Date(end).toISOString()
+      });
+      msg("sessionMsg", "课次已创建", "ok");
+      restart();
+    } catch (err) { msg("sessionMsg", err.message, "err"); }
+  }
+  async function quickSession() {
+    try {
+      var now = Date.now();
+      await api("/api/sessions", {
+        name: "即时课次", startAt: new Date(now - 60000).toISOString(), endAt: new Date(now + 240000).toISOString()
+      });
+      msg("sessionMsg", "即时课次已创建，当前可签到和签退", "ok");
+      restart();
+    } catch (err) { msg("sessionMsg", err.message, "err"); }
+  }
+  async function settleNow() {
+    try {
+      await api("/api/settle", {});
+      msg("sessionMsg", "已尝试结算已结束课次", "ok");
+      restart();
+    } catch (err) { msg("sessionMsg", err.message, "err"); }
+  }
+  function exportData() {
+    api("/api/state").then(function (data) {
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "classflow-" + identity.room + "-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      msg("persistMsg", "已导出 JSON 备份", "ok");
+    }).catch(function (err) { msg("persistMsg", err.message, "err"); });
+  }
+  async function importFile(file) {
+    try {
+      var data = JSON.parse(await file.text());
+      await api("/api/import", { data: data });
+      msg("persistMsg", "已导入备份并发布", "ok");
+      restart();
+    } catch (err) { msg("persistMsg", "导入失败：" + err.message, "err"); }
+  }
+  async function startRound() {
+    if (!mqttFeatures) return;
+    const question = byId("roundQuestion").value.trim();
+    const keywords = byId("roundKeywords").value.split(/[,，\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!question) { msg("roundMsg", "请输入弹幕问答问题", "err"); return; }
+    if (!keywords.length) { msg("roundMsg", "请至少填写一个参考关键词", "err"); return; }
+    try {
+      await api("/api/round/start", { question: question, keywords: keywords });
+      byId("roundQuestion").value = "";
+      byId("roundKeywords").value = "";
+      msg("roundMsg", "本轮已开始；关键词暂不向学生公开，结束后公开", "ok");
+      restart();
+    } catch (err) { msg("roundMsg", err.message, "err"); }
+  }
+  async function endRound() {
+    if (!mqttFeatures) return;
+    if (!state || !state.activeRoundId) { msg("roundMsg", "当前没有进行中的弹幕问答", "err"); return; }
+    if (!confirm("结束本轮弹幕问答并结算前20%？")) return;
+    try {
+      await api("/api/round/end", {});
+      msg("roundMsg", "本轮已结束并结算", "ok");
+      restart();
+    } catch (err) { msg("roundMsg", err.message, "err"); }
+  }
+  async function saveRules() {
+    if (!mqttFeatures) return;
+    try {
+      await api("/api/rules", {
+        signIn: Number(byId("ruleSignIn").value),
+        signOut: Number(byId("ruleSignOut").value),
+        answerCorrect: Number(byId("ruleAnswerCorrect").value),
+        danmakuAward: Number(byId("ruleDanmakuAward").value),
+        danmakuPercent: Number(byId("ruleDanmakuPercent").value),
+        early: Number(byId("ruleEarly").value),
+        leave: Number(byId("ruleLeave").value),
+        absence: Number(byId("ruleAbsence").value),
+        latePair: Number(byId("ruleLatePair").value)
+      });
+      msg("rulesMsg", "规则已保存；只影响之后的行为，旧流水保留", "ok");
+      restart();
+    } catch (err) { msg("rulesMsg", err.message, "err"); }
+  }
+  byId("saveRoster").addEventListener("click", saveRoster);
+  byId("createSession").addEventListener("click", createSession);
+  byId("quickSession").addEventListener("click", quickSession);
+  byId("settleNow").addEventListener("click", settleNow);
+  byId("exportData").addEventListener("click", exportData);
+  byId("importFile").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (file) importFile(file);
+  });
+  byId("rebindBox").addEventListener("click", async function (e) {
+    var b = e.target.closest ? e.target.closest("[data-rebind-approve],[data-rebind-reject]") : null;
+    if (!b) return;
+    var id = b.getAttribute("data-rebind-approve") || b.getAttribute("data-rebind-reject");
+    try {
+      await api(b.hasAttribute("data-rebind-approve") ? "/api/rebind/approve" : "/api/rebind/reject", { id: Number(id) });
+      restart();
+    } catch (err) { msg("courseMsg", err.message, "err"); }
+  });
+  byId("startRound").addEventListener("click", startRound);
+  byId("endRound").addEventListener("click", endRound);
+  byId("saveRules").addEventListener("click", saveRules);
+  byId("dmStatRefresh").addEventListener("click", renderDmStats);
   byId("publish").addEventListener("click", publish);
   byId("withdraw").addEventListener("click", withdraw);
   byId("loginRoom").addEventListener("keydown", function (e) {

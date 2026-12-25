@@ -18,29 +18,45 @@
 </header>
 
 <main class="wrap">
-  <section class="card">
+  <section class="card gate" id="joinCard">
+    <h2>进入课堂</h2>
     <div class="row">
       <label class="field grow" style="margin:0">
         <span>课堂号</span>
         <input type="text" id="room" value="" maxlength="24" autocomplete="off" placeholder="老师提供的课堂号">
       </label>
       <label class="field grow" style="margin:0">
-        <span>昵称</span>
+        <span>学号（老师设置名单时填写）</span>
+        <input type="text" id="studentId" maxlength="32" autocomplete="off" placeholder="名单学号">
+      </label>
+      <label class="field grow" style="margin:0">
+        <span>姓名</span>
         <input type="text" id="nickname" maxlength="20" placeholder="例如：张三">
       </label>
       <button class="btn" id="join">进入课堂</button>
     </div>
     <p class="msg" id="joinMsg"></p>
-    <div class="note">本地回退演示可用课堂号 <code>LOCAL01</code>；WorkBuddy 模式必须使用老师提供的测试课堂号。不同学生使用不同昵称。</div>
+    <p class="muted small">课堂号由老师提供，昵称请不要和同学重复。</p>
   </section>
 
-  <section class="card">
+  <div class="classbar" id="joinedBar" hidden>
+    <div id="joinedText"></div>
+    <button type="button" class="btn secondary small" id="switch">切换身份</button>
+  </div>
+
+  <nav class="tabs" role="tablist" id="studentTabs" hidden>
+    <button type="button" role="tab" data-tab="quiz" aria-selected="true">答题<span class="count-pill" id="quizCount" hidden></span></button>
+    <button type="button" role="tab" data-tab="dm" aria-selected="false">弹幕<span class="count-pill" id="dmCount" hidden></span></button>
+    <button type="button" role="tab" data-tab="points" id="pointsTab" aria-selected="false" hidden>积分</button>
+  </nav>
+
+  <section class="card stage" data-panel="quiz" hidden>
     <h2>当前题目</h2>
     <div id="questionBox" class="muted">请先输入课堂号和昵称，然后点击“进入课堂”。</div>
     <p class="msg" id="answerMsg"></p>
   </section>
 
-  <section class="card">
+  <section class="card" data-panel="dm" hidden>
     <h2>弹幕</h2>
     <div class="row" style="margin-bottom:10px">
       <label class="field grow" style="margin:0">
@@ -49,28 +65,58 @@
       </label>
       <button class="btn" id="send">发送弹幕</button>
     </div>
+    <p class="msg" id="dmMsg" role="status"></p>
     <div id="danmakuBox" class="muted">加入课堂后显示</div>
+  </section>
+
+  <section class="card" data-panel="points" id="pointsPanel" hidden>
+    <h2>我的积分与公开规则</h2>
+    <div class="row" style="margin-bottom:8px">
+      <span>我的积分：<b id="myPoints">0</b></span>
+      <span>在线：<b id="onlineCount">0</b></span>
+      <button class="btn" id="signInBtn">签到</button>
+      <button class="btn secondary" id="signOutBtn">签退</button>
+    </div>
+    <div id="sessionBox" class="muted small">加载课次信息…</div>
+    <div id="myAttendanceBox" class="muted small"></div>
+    <div id="deviceBox" class="muted small"></div>
+    <p class="msg" id="pointsMsg"></p>
+    <h3>积分规则 <span class="tag" id="ruleVersion"></span></h3>
+    <div id="rulesBox" class="muted small">加载中…</div>
+    <p class="muted small">弹幕颜色：每位学生按昵称固定颜色；命中问答有“命中”标签；已隐藏弹幕不显示。</p>
+    <h3>在线学生</h3>
+    <div id="onlineBox" class="muted small">暂无学生在线</div>
+    <h3>当前弹幕问答</h3>
+    <div id="roundBox" class="muted small">暂无进行中的弹幕问答。</div>
+    <h3>积分排行榜</h3>
+    <div id="leaderboardBox" class="muted small">加载中…</div>
+    <h3>操作流水</h3>
+    <div id="ledgerBox" class="muted small">加载中…</div>
   </section>
 </main>
 
 <footer class="foot">ClassFlow · 学生端</footer>
 
+<script src="../classflow-pages/mqtt.min.js"></script>
 <script src="../classflow-pages/runtime-config.js"></script>
 <script src="../classflow-cloud.js"></script>
 <script src="../classflow-pages/common.js"></script>
 <script>
 (function () {
   "use strict";
-  const { esc, api, timeText, roomFromQuery, byId, setIdentity, getIdentity } = window.ClassFlowLive;
+  const { esc, api, timeText, roomFromQuery, byId, setIdentity, getIdentity, clearIdentity, getDeviceId } = window.ClassFlowLive;
+  const mqttFeatures = window.ClassFlowLive.mode === "mqtt";
   if (byId("backendSub")) {
-    byId("backendSub").textContent = window.ClassFlowLive.mode === "local"
+    const mode = window.ClassFlowLive.mode;
+    byId("backendSub").textContent = mode === "local"
       ? "本地演示后端 · 独立学生页面"
-      : "WorkBuddy Cloud · 独立学生页面";
+      : (mode === "mqtt" ? "公共 MQTT 演示后端 · 独立学生页面" : "WorkBuddy Cloud · 独立学生页面");
   }
   const roomFromUrl = roomFromQuery("");
 
   let room = roomFromUrl;
   let nickname = "";
+  let studentId = "";
   let joined = false;
   let state = null;
   let currentQuestionId = null;
@@ -79,6 +125,8 @@
   let submitting = false;
   let timer = null;
   let generation = 0;
+  let presenceTimer = null;
+  let signedOut = false;
 
   function letter(i) { return "ABCD".charAt(i) || "?"; }
   function setConn(text, cls) {
@@ -107,8 +155,10 @@
     }
     room = queryRoom || id.room || roomFromUrl;
     nickname = id.nickname;
+    studentId = id.studentId || "";
+    if (byId("studentId")) byId("studentId").value = studentId;
     if (queryRoom && queryRoom !== id.room) {
-      try { setIdentity("student", room, nickname); } catch (e) {}
+      try { setIdentity("student", room, nickname, studentId, getDeviceId()); } catch (e) {}
     }
     byId("room").value = room;
     byId("nickname").value = nickname;
@@ -118,6 +168,7 @@
   function join() {
     const nextRoom = byId("room").value.trim();
     const nextName = byId("nickname").value.trim();
+    const nextStudentId = byId("studentId") ? byId("studentId").value.trim() : "";
     if (!nextRoom) {
       msg("joinMsg", "请输入课堂号", "err");
       return;
@@ -127,26 +178,156 @@
       return;
     }
     if (!nextName) {
-      msg("joinMsg", "请输入昵称", "err");
+      msg("joinMsg", "请输入姓名", "err");
       return;
     }
     room = nextRoom;
     nickname = nextName;
+    studentId = nextStudentId;
     joined = true;
+    signedOut = false;
     currentQuestionId = null;
     selectedChoice = null;
     submittedChoice = null;
     state = null;
     try {
-      setIdentity("student", room, nickname);
+      setIdentity("student", room, nickname, studentId, getDeviceId());
     } catch (err) {
       msg("joinMsg", err.message, "err");
       return;
     }
     msg("joinMsg", "已加入课堂 " + room + "，昵称：" + nickname, "ok");
     restart();
+    startPresence();
   }
 
+  function renderRules() {
+    const box = byId("rulesBox");
+    if (!box) return;
+    if (!state) { box.textContent = "加载中…"; return; }
+    const r = state.rules || {};
+    byId("ruleVersion").textContent = "v" + (r.version || "-");
+    box.innerHTML = '<ul class="rules-list">' +
+      '<li>进入课堂：在线心跳，不加分。</li>' +
+      '<li>签到：<b>+' + r.signIn + '</b>，每堂课一次。</li>' +
+      '<li>签退：<b>+' + r.signOut + '</b>，每堂课一次，并移出在线名单。</li>' +
+      '<li>答题正确：<b>+' + r.answerCorrect + '</b>，每题一次；改选按最终答案重算。</li>' +
+      '<li>弹幕问答：全部关键词命中；同一学生每轮只算第一次命中；按首次命中时间排序，前 <b>ceil(命中人数 × ' + r.danmakuPercent + '%)</b>（至少1人）<b>+' + r.danmakuAward + '</b>；结束后结算。</li>' +
+      '<li>早退：<b>' + r.early + '</b>；请假：<b>' + r.leave + '</b>；缺勤：<b>' + r.absence + '</b>；每累计两次迟到：<b>' + r.latePair + '</b>。</li>' +
+      '<li>普通弹幕：0 分，照常记录和上墙。</li>' +
+      '</ul>';
+  }
+  function sessionPhase(session) {
+    if (!session) return null;
+    var now = Date.now(), start = Date.parse(session.startAt), end = Date.parse(session.endAt);
+    return {
+      canCheckin: now >= start - 5 * 60000 && now <= end,
+      canCheckout: now >= start && now <= end + 5 * 60000,
+      early: now < end - 5 * 60000,
+      start: start, end: end
+    };
+  }
+  function identityStudentIdFallback() {
+    const id = getIdentity();
+    return (id && id.studentId) || nickname;
+  }
+  function myAttendanceFor(session) {
+    if (!session || !state) return null;
+    return (state.attendance || []).filter(function (a) {
+      return String(a.sessionId) === String(session.id) && a.name === nickname;
+    })[0] || null;
+  }
+  function attendanceStatusText(status) {
+    return ({ present: "已签到", late: "迟到签到", early: "早退", leave: "请假", absent: "缺勤" }[status] || status || "");
+  }
+  function renderCommunity() {
+    if (!mqttFeatures || !joined) return;
+    if (!state) {
+      if (byId("rulesBox")) byId("rulesBox").textContent = "加载中…";
+      return;
+    }
+    const me = state.members && state.members[nickname] ? state.members[nickname] : null;
+    byId("myPoints").textContent = (me ? Number(me.points) || 0 : 0).toFixed(1);
+    byId("onlineCount").textContent = String(state.onlineCount || 0);
+    renderRules();
+    const session = state.currentSession || null;
+    const phase = sessionPhase(session);
+    const rec = myAttendanceFor(session);
+    byId("sessionBox").innerHTML = session
+      ? '当前课次：<b>' + esc(session.name) + "</b> · " + esc(new Date(session.startAt).toLocaleString("zh-CN")) + " — " + esc(new Date(session.endAt).toLocaleString("zh-CN")) +
+        (phase && phase.canCheckin ? " · 签到开放" : (phase && phase.canCheckout ? " · 仅可签退" : " · 时间窗已关闭"))
+      : "当前没有开放的课次；请等待教师创建课次。";
+    byId("myAttendanceBox").textContent = rec
+      ? "我的考勤：" + attendanceStatusText(rec.status) + (rec.checkoutAt ? " · 已签退" : " · 未签退")
+      : (session ? "我的考勤：尚未签到" : "");
+    const sid = studentId || identityStudentIdFallback();
+    let binding = state.bindings && state.bindings[sid] ? state.bindings[sid] : null;
+    const pending = (state.rebindRequests || []).filter(function (r) {
+      return r.studentId === sid && r.status === "pending";
+    })[0];
+    const roster = state.roster || [];
+    const matchedRoster = roster.filter(function (r) {
+      return r.studentId === sid && r.name === nickname;
+    })[0];
+    if (roster.length && !matchedRoster) {
+      byId("deviceBox").innerHTML = '<span class="msg err">学号/姓名未匹配教师名单，请联系教师。</span>';
+    } else if (pending) {
+      byId("deviceBox").textContent = "设备改绑申请已提交，等待教师批准（新设备）。";
+    } else if (binding) {
+      byId("deviceBox").textContent = "设备已绑定：" + (binding.deviceId || "本地设备") + " · 学号 " + (binding.studentId || sid);
+    } else {
+      byId("deviceBox").textContent = "设备绑定：提交课堂行为后由教师端记录；换设备需要教师批准。";
+    }
+    byId("signInBtn").disabled = signedOut || !session || !phase || !phase.canCheckin || !!rec;
+    byId("signOutBtn").disabled = signedOut || !session || !phase || !phase.canCheckout || !rec || !!rec.checkoutAt;
+
+    const online = Array.isArray(state.online) ? state.online : [];
+    const members = state.members || {};
+    byId("onlineBox").innerHTML = online.length ? online.map(function (name) {
+      const m = members[name] || {};
+      return '<span class="tag" style="border-left:4px solid ' + esc(m.color || "#64748b") + '">' + esc(name) + "</span>";
+    }).join(" ") : "暂无学生在线";
+
+    const round = state.activeRound || ((state.rounds || []).filter(function (r) { return r.status === "ended"; }).slice(-1)[0] || null);
+    const roundBox = byId("roundBox");
+    if (!round) {
+      roundBox.textContent = "暂无进行中的弹幕问答。";
+    } else {
+      const matches = (round.matches || []).map(function (m) {
+        return '<div class="item"><div><span class="who">' + esc(m.nickname) + '</span>' +
+          '<div class="text">' + esc(m.text) + '</div></div><span class="when">' + esc(timeText(m.at)) + "</span></div>";
+      }).join("");
+      const awards = (round.awards || []).map(function (a) {
+        return '<span class="tag ok">第' + a.rank + "名 " + esc(a.nickname) + " +" + a.delta + "</span>";
+      }).join(" ");
+      roundBox.innerHTML = '<div class="item" style="display:block"><div><span class="who">' + esc(round.question) + "</span>" +
+        ' <span class="tag">' + (round.status === "active" ? "进行中" : "已结束") + "</span></div>" +
+        '<div class="muted small">全部关键词命中；前 ' + round.percent + "% 按首次命中时间结算，+" + round.points + " 分/人（至少1人）。" +
+        (round.status === "ended" && round.keywords ? " 本轮关键词：" + esc(round.keywords.join(" / ")) : "") + "</div>" +
+        '<div class="muted small">命中 ' + (round.matches || []).length + " 人" +
+        (awards ? " · 结算：" + awards : "") + "</div>" +
+        (matches ? '<div class="list">' + matches + "</div>" : '<div class="muted small">还没有命中弹幕。</div>') +
+        "</div>";
+    }
+
+    const board = state.leaderboard || [];
+    byId("leaderboardBox").innerHTML = board.length ? board.map(function (m, i) {
+      return '<div class="item"><div><span class="dm-dot" style="background:' + esc(m.color || "#64748b") + '"></span>' +
+        '<span class="who">' + (i + 1) + ". " + esc(m.nickname) + "</span>" +
+        (m.signedIn ? ' <span class="tag ok">已签到</span>' : "") +
+        (m.signedOut ? ' <span class="tag">已签退</span>' : "") +
+        '</div><b class="delta">' + (Number(m.points) || 0).toFixed(1) + "</b></div>";
+    }).join("") : "暂无积分记录。";
+
+    const actions = (state.actions || []).slice().reverse().slice(0, 100);
+    byId("ledgerBox").innerHTML = actions.length ? actions.map(function (a) {
+      const sign = Number(a.delta) > 0 ? "+" : "";
+      return '<div class="item"><div><span class="when">' + esc(timeText(a.time)) + "</span> " +
+        '<b>' + esc(a.nickname) + '</b> <span class="tag">' + esc(a.label) + "</span>" +
+        '<div class="text">' + esc(a.detail) + '</div></div>' +
+        '<b class="delta' + (Number(a.delta) < 0 ? " neg" : "") + '">' + sign + (Number(a.delta) || 0).toFixed(1) + "</b></div>";
+    }).join("") : "暂无操作记录。";
+  }
   function renderQuestion() {
     const box = byId("questionBox");
     if (!state) {
@@ -212,9 +393,47 @@
     box.innerHTML = '<div class="list">' + rows + "</div>";
   }
 
+  function showTab(name) {
+    document.querySelectorAll("[data-tab]").forEach(function (b) {
+      b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === name));
+    });
+    document.querySelectorAll("[data-panel]").forEach(function (p) {
+      p.hidden = p.getAttribute("data-panel") !== name;
+    });
+  }
+  document.querySelectorAll("[data-tab]").forEach(function (b) {
+    b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); renderTabs(); });
+  });
+  let seenQuestionId = null;
+  function renderTabs() {
+    byId("studentTabs").hidden = !joined;
+    if (byId("pointsTab")) byId("pointsTab").hidden = !mqttFeatures;
+    const quizTab = document.querySelector('[data-tab="quiz"]');
+    const current = document.querySelector('[data-tab][aria-selected="true"]').getAttribute("data-tab");
+    if (!joined) {
+      document.querySelectorAll("[data-panel]").forEach(function (p) { p.hidden = true; });
+      return;
+    }
+    showTab(current);
+    const id = state && state.question ? state.question.id : null;
+    if (current === "quiz") seenQuestionId = id;
+    const fresh = id != null && id !== seenQuestionId;
+    byId("quizCount").textContent = "新题";
+    byId("quizCount").hidden = !fresh;
+    quizTab.classList.toggle("fresh", fresh);
+  }
+  function renderGate() {
+    byId("joinCard").hidden = joined;
+    byId("joinedBar").hidden = !joined;
+    byId("joinedText").textContent = joined ? "课堂 " + room + " · " + nickname + (studentId ? "（" + studentId + "）" : "") : "";
+  }
+
   function render() {
+    renderGate();
+    renderTabs();
     renderQuestion();
     renderDanmaku();
+    renderCommunity();
   }
 
   async function pollOnce() {
@@ -225,7 +444,7 @@
       if (gen !== generation) return;
       state = data;
       render();
-      setConn("已连接", "");
+      setConn(mqttFeatures ? "MQTT 已连接" : "已连接", "");
     } catch (err) {
       if (gen !== generation) return;
       setConn("连接中断", "err");
@@ -234,9 +453,9 @@
         '（页面会自动重试；请检查测试课堂号、WorkBuddy 权限或网络）</div>';
       byId("questionBox").innerHTML = text;
       byId("danmakuBox").innerHTML = text;
-      console.error("[ClassFlow 学生端] WorkBuddy 读取失败", err);
+      console.error("[ClassFlow 学生端] 读取失败", err);
     }
-    if (gen === generation) timer = setTimeout(pollOnce, 1000);
+    if (gen === generation) timer = setTimeout(pollOnce, window.ClassFlowLive.config.pollMs);
   }
 
   function restart() {
@@ -251,6 +470,7 @@
   }
 
   async function answer(choice) {
+    if (signedOut) { msg("answerMsg", "已签退，本页面只读；刷新可重新进入课堂", "err"); return; }
     if (!state || !state.question || submitting) return;
     submitting = true;
     renderQuestion();
@@ -274,17 +494,65 @@
   async function sendDanmaku() {
     const input = byId("danmaku");
     const text = input.value.trim();
-    if (!joined) { msg("joinMsg", "请先加入课堂", "err"); return; }
-    if (!text) { msg("joinMsg", "请输入弹幕内容", "err"); return; }
+    if (!joined) { msg("dmMsg", "请先加入课堂", "err"); return; }
+    if (signedOut) { msg("dmMsg", "已签退，本页面只读；刷新可重新进入课堂", "err"); return; }
+    if (!text) { msg("dmMsg", "请输入弹幕内容", "err"); return; }
     try {
       await api("/api/danmaku", { room, nickname, text });
       input.value = "";
-      msg("joinMsg", "弹幕已发送，教师端稍后看到", "ok");
+      msg("dmMsg", "弹幕已发送", "ok");
     } catch (err) {
-      msg("joinMsg", err.message, "err");
+      msg("dmMsg", err.message, "err");
     }
   }
 
+  function startPresence() {
+    if (!mqttFeatures || !joined || presenceTimer) return;
+    const tick = function () {
+      if (!joined || signedOut) return;
+      api("/api/presence", {}).catch(function () {});
+    };
+    tick();
+    presenceTimer = setInterval(tick, 5000);
+  }
+  function stopPresence() {
+    if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  }
+  async function signIn() {
+    if (!mqttFeatures) return;
+    if (signedOut) { msg("pointsMsg", "本页面已签退，刷新可重新进入", "err"); return; }
+    try {
+      await api("/api/checkin", {});
+      msg("pointsMsg", "签到成功，按规则加分", "ok");
+    } catch (err) { msg("pointsMsg", err.message, "err"); }
+  }
+  async function signOut() {
+    if (!mqttFeatures) return;
+    if (!confirm("确认签退？签退后本页面只读，并从在线人数中移除。")) return;
+    try {
+      await api("/api/checkout", {});
+      signedOut = true;
+      stopPresence();
+      msg("pointsMsg", "签退成功，按规则加分；本页已只读", "ok");
+      renderCommunity();
+    } catch (err) { msg("pointsMsg", err.message, "err"); }
+  }
+  byId("signInBtn").addEventListener("click", signIn);
+  byId("signOutBtn").addEventListener("click", signOut);
+  byId("switch").addEventListener("click", () => {
+    joined = false;
+    signedOut = false;
+    stopPresence();
+    seenQuestionId = null;
+    showTab("quiz");
+    generation++;
+    if (timer) clearTimeout(timer);
+    clearIdentity();
+    state = null;
+    msg("joinMsg", ""); msg("answerMsg", ""); msg("dmMsg", "");
+    setConn("未加入", "");
+    render();
+  });
   byId("join").addEventListener("click", join);
   byId("send").addEventListener("click", sendDanmaku);
   byId("danmaku").addEventListener("keydown", (e) => {
@@ -301,13 +569,16 @@
     if (c && selectedChoice != null) answer(selectedChoice);
   });
 
+  window.addEventListener("beforeunload", function () {
+    if (mqttFeatures && joined && !signedOut) api("/api/leave", {}).catch(function () {});
+  });
   byId("room").value = room;
   loadIdentity();
   if (joined) {
     msg("joinMsg", "已恢复上次课堂：" + room + " / " + nickname, "ok");
   }
   render();
-  if (joined) restart();
+  if (joined) { restart(); startPresence(); }
 })();
 </script>
 </body>
