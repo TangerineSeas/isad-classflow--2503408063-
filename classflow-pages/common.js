@@ -666,7 +666,18 @@
       var cst = resolveStudentEvent(ev);
       if (!cst) return;
       var csession = currentSessionForStore();
-      if (!csession) return;
+      if (!csession) {
+        if ((teacherStore.sessions || []).length) return;
+        var autoNow = Date.now();
+        csession = {
+          id: teacherStore.nextSessionId++, name: "本次课堂",
+          startAt: new Date(autoNow - 60000).toISOString(),
+          endAt: new Date(autoNow + 45 * 60000).toISOString(),
+          settled: false, settledAt: null, createdAt: new Date().toISOString()
+        };
+        teacherStore.sessions.push(csession);
+        addAction("系统", "session_create", "自动创建课次", "学生首次签到时创建", 0);
+      }
       if (attendanceFor(csession.id, cst.name)) return;
       var cwin = sessionWindow(csession, Date.now(), false);
       if (!cwin) return;

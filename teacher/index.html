@@ -763,7 +763,10 @@
     if (!target) {
       byId("attendanceBox").textContent = roster.length ? "暂无课次，创建课次后查看出勤。" : "请先保存名单并创建课次。";
     } else if (!roster.length) {
-      byId("attendanceBox").textContent = "尚未导入名单；已有签到记录时才会显示。";
+      byId("attendanceBox").innerHTML = att.length ? att.map(function (a) {
+        var st = ({ present: "已签到", late: "迟到", early: "早退", leave: "请假", absent: "缺勤" }[a.status] || a.status);
+        return '<div class="item"><div><span class="who">' + esc(a.name) + '</span></div><span class="tag">' + esc(st) + "</span></div>";
+      }).join("") : "尚未导入名单；学生签到后会显示记录。";
     } else {
       byId("attendanceBox").innerHTML = '<div class="muted small">课次：' + esc(target.name) + "</div>" + roster.map(function (r) {
         var rec = att.filter(function (a) { return a.name === r.name; })[0];

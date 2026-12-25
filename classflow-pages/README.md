@@ -31,7 +31,8 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 - **互动**：发题、当前题目统计、弹幕问答、统计 CSV 导出；
 - **弹幕**：弹幕管理、有效弹幕统计；
 - **记录**：在线人数、公开规则、排行榜、操作流水、记录 CSV 导出；
-- **学生端**：有课次时顶部直接显示签到/签退条；答题、弹幕、我的；弹幕问答提示在弹幕标签内；设备编号不下发给学生端页面。
+- **学生端**：进入课堂后顶部始终显示签到/签退条；答题、弹幕、我的；弹幕问答提示在弹幕标签内；设备编号不下发给学生端页面。
+- 教师尚未创建课次时，学生第一次签到会自动创建“本次课堂”并完成签到；如果已有课次但不在时间窗，签到按钮禁用并说明原因。
 
 ## 实时课堂功能
 
@@ -164,7 +165,7 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 1. 打开 `/student/`（或教师端的链接）；
 2. 填写同一课堂号、昵称；
 3. 进入后可在公开信息卡看到规则、在线人数、积分、排行榜和操作流水；
-4. 有课次时在顶部签到/签退；
+4. 进入后顶部签到/签退；教师未建课次时首次签到会自动创建“本次课堂”；
 5. 答题：先选选项，再点“确认提交”；确认前可改选；
 6. 发送弹幕；
 7. 教师发起弹幕问答后，按规则发送弹幕参与；轮次结束后查看结算；
@@ -185,6 +186,7 @@ node classflow-pages/test/mqtt-device.test.js      # 6 项设备绑定/改绑
 node classflow-pages/test/mqtt-attendance.test.js  # 4 项迟到/早退时间窗
 node classflow-pages/test/mqtt-roster-upload.test.js # 3 项名单文件上传
 node classflow-pages/test/mqtt-ia.test.js          # 9 项课堂动线/交互结构
+node classflow-pages/test/mqtt-first-signin.test.js # 4 项进入即签到/自动课次
 ```
 
 `mqtt-*.test.js` 连接公共 broker，验证的是公共 MQTT 演示后端。运行需要本机静态服务器：
@@ -214,6 +216,7 @@ classflow-pages/
   test/mqtt-attendance.test.js
   test/mqtt-roster-upload.test.js
   test/mqtt-ia.test.js
+  test/mqtt-first-signin.test.js
 ```
 
 ## 限制与未验证项

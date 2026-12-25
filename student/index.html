@@ -263,9 +263,13 @@
     const session = state.currentSession || null;
     const phase = sessionPhase(session);
     const rec = myAttendanceFor(session);
-    byId("sessionBar").hidden = !session;
+    byId("sessionBar").hidden = false;
     if (session) {
       byId("topSessionText").textContent = session.name + (rec ? " · " + attendanceStatusText(rec.status) : " · 未签到");
+    } else if (!(state.sessions || []).length) {
+      byId("topSessionText").textContent = "尚未开始课次，点击签到将自动开始本次课堂";
+    } else {
+      byId("topSessionText").textContent = "当前不在课次时间窗，请等待教师开课";
     }
     byId("sessionBox").innerHTML = session
       ? '当前课次：<b>' + esc(session.name) + "</b> · " + esc(new Date(session.startAt).toLocaleString("zh-CN")) + " — " + esc(new Date(session.endAt).toLocaleString("zh-CN")) +
@@ -292,7 +296,8 @@
     } else {
       byId("deviceBox").textContent = "设备绑定：提交课堂行为后由教师端记录；换设备需要教师批准。";
     }
-    byId("signInBtn").disabled = signedOut || !session || !phase || !phase.canCheckin || !!rec;
+    var hasAnySession = (state.sessions || []).length > 0;
+    byId("signInBtn").disabled = signedOut || !!rec || (session ? !phase || !phase.canCheckin : hasAnySession);
     byId("signOutBtn").disabled = signedOut || !session || !phase || !phase.canCheckout || !rec || !!rec.checkoutAt;
 
     const online = Array.isArray(state.online) ? state.online : [];

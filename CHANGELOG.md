@@ -3,6 +3,37 @@
 > 格式：每次改动记录**改动文件 / 改动原因 / 验证命令 / 验证结果**四要素。
 > 版本号遵循语义化版本。提交 hash 来自本机 `git log`；未 push 到 GitHub 前，hash 只在本地有效。
 
+## [1.13.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `student/index.html` | 学生进入后顶部始终显示签到/签退条；教师未建课次时首次签到可自动开课；已有课次但不在时间窗时禁用并说明 |
+| `classflow-pages/common.js` | 首次签到且教师没有任何课次时自动创建“本次课堂” |
+| `teacher/index.html` | 未导入名单时也显示出勤记录 |
+| `classflow-pages/test/mqtt-first-signin.test.js` | 4 项首次进入立即签到测试 |
+| `classflow-pages/README.md` | 更新学生端签到动线 |
+
+### 改动原因
+
+用户指出学生进入后看不到签到/签退按钮，先要寻找入口。原因是顶部考勤条只在已有当前课次时显示。现改为学生进入后始终显示；教师未开课时允许第一次签到自动创建本次课堂。
+
+### 验证命令
+
+```bash
+node classflow-pages/test/mqtt-first-signin.test.js
+node classflow-pages/test/mqtt-ia.test.js
+node classflow-pages/test/mqtt-features.test.js
+node test/check.js
+```
+
+### 说明
+
+- 已有课次但不在签到时间窗时不会自动再开课，按钮会禁用；
+- 教师已创建课次后仍按原有课次/时间窗规则执行；
+- 自动创建的课次名为“本次课堂”，教师端可在“开课”看到。
+
 ## [1.12.0] - 2026-12-25
 
 ### 改动文件
