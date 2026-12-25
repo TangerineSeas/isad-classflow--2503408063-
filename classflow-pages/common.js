@@ -25,7 +25,15 @@
   var mqttClient = null;
   var mqttReady = null;
   var mqttConnected = false;
+  var mqttInitialConnectDone = false;
   var mqttTopics = null;
+  function notifyMqttState(connected) {
+    try {
+      if (window && typeof window.dispatchEvent === "function" && typeof window.CustomEvent === "function") {
+        window.dispatchEvent(new window.CustomEvent("classflow-mqtt-state", { detail: { connected: !!connected } }));
+      }
+    } catch (e) {}
+  }
   var teacherStore = null;
   var publicStore = null;
   var teacherReceivedRetained = false;
@@ -60,18 +68,30 @@
   }
   identity = loadIdentity();
 
+  var DEVICE_KEY = "classflow_pages_device_v1";
+  function makeDeviceId() {
+    var bytes = new Uint8Array(12);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    return "dev-" + Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
   function getDeviceId() {
-    var key = "classflow_pages_device_v1";
     try {
-      var old = localStorage.getItem(key);
+      var old = localStorage.getItem(DEVICE_KEY);
       if (old) return old;
-      var bytes = new Uint8Array(12);
-      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
-      else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-      var id = "dev-" + Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
-      localStorage.setItem(key, id);
+      var id = makeDeviceId();
+      localStorage.setItem(DEVICE_KEY, id);
       return id;
     } catch (e) { return "dev-local"; }
+  }
+  function rotateDeviceId() {
+    var id = makeDeviceId();
+    try { localStorage.setItem(DEVICE_KEY, id); } catch (e) {}
+    if (identity && identity.role === "student") {
+      identity.deviceId = id;
+      try { sessionStorage.setItem(ID_KEY, JSON.stringify(identity)); } catch (e) {}
+    }
+    return id;
   }
   function setIdentity(role, room, nickname, studentId, deviceId) {
     role = role === "teacher" ? "teacher" : "student";
@@ -324,7 +344,7 @@
     }
     return teacherStore.members[name];
   }
-  function addAction(nickname, type, label, detail, delta) {
+  function addAction(nickname, type, label, detail, delta, sessionId) {
     var name = trim(nickname) || "系统";
     var deltaNum = Number(delta) || 0;
     var member = null;
@@ -339,7 +359,8 @@
       detail: trim(detail),
       delta: deltaNum,
       total: member ? member.points : null,
-      ruleVersion: teacherStore.rules ? teacherStore.rules.version : DEFAULT_RULES.version
+      ruleVersion: teacherStore.rules ? teacherStore.rules.version : DEFAULT_RULES.version,
+      sessionId: sessionId == null ? "" : String(sessionId)
     };
     teacherStore.actions.push(action);
     if (teacherStore.actions.length > 600) teacherStore.actions.splice(0, teacherStore.actions.length - 600);
@@ -410,6 +431,20 @@
       return String(a.sessionId) === String(sessionId) && a.name === name;
     })[0] || null;
   }
+  var ATT_LABELS = { present: "出勤", late: "迟到", early: "早退", leave: "请假", sick: "病假", absent: "缺勤" };
+  function attendancePoints(status) {
+    var r = teacherStore.rules;
+    if (status === "present" || status === "late") return Number(r.signIn) || 0;
+    if (status === "early") return (Number(r.signIn) || 0) + (Number(r.early) || 0);
+    if (status === "leave" || status === "sick") return Number(r.leave) || 0;
+    if (status === "absent") return Number(r.absence) || 0;
+    return 0;
+  }
+  function sessionAttendancePoints(name, sessionId) {
+    return (teacherStore.actions || []).filter(function (a) {
+      return a.nickname === name && a.sessionId && String(a.sessionId) === String(sessionId);
+    }).reduce(function (sum, a) { return sum + (Number(a.delta) || 0); }, 0);
+  }
   function settleSessions(now) {
     if (!teacherStore) return false;
     now = now == null ? Date.now() : now;
@@ -430,7 +465,7 @@
           checkinAt: "", checkoutAt: "", manualCheckout: false, createdAt: new Date().toISOString()
         });
         ensureMember(student.name);
-        addAction(student.name, status, label, session.name + "自动结算", isLeave ? teacherStore.rules.leave : teacherStore.rules.absence);
+        addAction(student.name, status, label, session.name + "自动结算", isLeave ? teacherStore.rules.leave : teacherStore.rules.absence, session.id);
       });
       session.settled = true;
       session.settledAt = new Date().toISOString();
@@ -690,13 +725,13 @@
       });
       var cm = ensureMember(cst.name);
       cm.signedIn = true; cm.signedOut = false;
-      addAction(cst.name, "checkin", "签到", csession.name + (cstatus === "late" ? "（迟到）" : "（正常）"), teacherStore.rules.signIn);
+      addAction(cst.name, "checkin", "签到", csession.name + (cstatus === "late" ? "（迟到）" : "（正常）"), teacherStore.rules.signIn, csession.id);
       if (cstatus === "late") {
         var lateCount = teacherStore.attendance.filter(function (a) {
           return a.name === cst.name && a.status === "late";
         }).length;
         if (lateCount % 2 === 0) {
-          addAction(cst.name, "late_pair", "迟到累计", "第 " + lateCount + " 次迟到，按每两次扣分", teacherStore.rules.latePair);
+          addAction(cst.name, "late_pair", "迟到累计", "第 " + lateCount + " 次迟到，按每两次扣分", teacherStore.rules.latePair, csession.id);
         }
       }
       publishMqtt().catch(function () {});
@@ -721,9 +756,9 @@
       om.signedOut = true;
       delete teacherStore.online[ost.name];
       if (owin.early) {
-        addAction(ost.name, "early", "早退", osession.name + " 提前签退", teacherStore.rules.early);
+        addAction(ost.name, "early", "早退", osession.name + " 提前签退", teacherStore.rules.early, osession.id);
       } else {
-        addAction(ost.name, "checkout", "签退", osession.name + "（正常）", teacherStore.rules.signOut);
+        addAction(ost.name, "checkout", "签退", osession.name + "（正常）", teacherStore.rules.signOut, osession.id);
       }
       publishMqtt().catch(function () {});
       return;
@@ -816,13 +851,31 @@
     if (!identity) return Promise.reject(new Error("请先进入课堂"));
     if (!window.mqtt) return Promise.reject(new Error("MQTT 客户端未加载"));
     if (mqttClient && mqttTopics && mqttTopics.room === identity.room) {
-      return mqttConnected ? Promise.resolve() : (mqttReady || Promise.reject(new Error("MQTT 未连接")));
+      if (mqttConnected || mqttClient.connected) {
+        mqttConnected = true;
+        return Promise.resolve();
+      }
+      if (!mqttInitialConnectDone && mqttReady) return mqttReady;
+      return new Promise(function (resolve, reject) {
+        var done = false;
+        var timer = setTimeout(function () {
+          if (!done) { done = true; reject(new Error("MQTT 尚未连接，正在重连")); }
+        }, 8000);
+        function onConnect() {
+          if (done) return;
+          done = true; clearTimeout(timer);
+          try { mqttClient.removeListener("connect", onConnect); } catch (e) {}
+          resolve();
+        }
+        mqttClient.once("connect", onConnect);
+      });
     }
     if (mqttClient) {
       try { mqttClient.end(true); } catch (e) {}
     }
     mqttTopics = mqttTopicsFor(identity.room);
     mqttConnected = false;
+    mqttInitialConnectDone = false;
     teacherReceivedRetained = false;
     if (identity.role === "teacher" && !teacherStore) {
       var localBackup = loadTeacherBackup(identity.room);
@@ -830,7 +883,8 @@
     }
     var clientId = "cfpages-" + Math.random().toString(36).slice(2, 10) + "-" + identity.role;
     mqttClient = window.mqtt.connect(mqttBroker, {
-      clientId: clientId, clean: true, reconnectPeriod: 2000, connectTimeout: 15000
+      clientId: clientId, clean: true, reconnectPeriod: 2000, connectTimeout: 15000,
+      resubscribe: true
     });
     mqttReady = new Promise(function (resolve, reject) {
       var settled = false;
@@ -839,6 +893,7 @@
       }, 20000);
       mqttClient.once("connect", function () {
         mqttConnected = true;
+        notifyMqttState(true);
         var subs = identity.role === "teacher"
           ? [mqttTopics.teacher, mqttTopics.events]
           : [mqttTopics.public];
@@ -854,6 +909,7 @@
               createdAt: new Date().toISOString()
             }), { qos: 1 });
           }
+          mqttInitialConnectDone = true;
           if (identity.role === "teacher" && teacherStore && teacherStore.updatedAt) {
             setTimeout(function () {
               if (identity && identity.role === "teacher" && !teacherReceivedRetained) {
@@ -865,11 +921,30 @@
         });
       });
       mqttClient.once("error", function (err) {
+        mqttInitialConnectDone = true;
         if (!settled) { settled = true; clearTimeout(timer); reject(err); }
       });
     });
     mqttClient.on("message", onMqttMessage);
-    mqttClient.on("close", function () { mqttConnected = false; });
+    mqttClient.on("connect", function () {
+      mqttConnected = true;
+      notifyMqttState(true);
+      if (!mqttInitialConnectDone) return;
+      var reconnectSubs = identity.role === "teacher"
+        ? [mqttTopics.teacher, mqttTopics.events]
+        : [mqttTopics.public];
+      mqttClient.subscribe(reconnectSubs, { qos: 1 });
+      if (identity.role === "student") {
+        mqttClient.publish(mqttTopics.events, JSON.stringify({
+          type: "sync", nickname: identity.nickname,
+          studentId: identity.studentId || "", deviceId: identity.deviceId || "",
+          createdAt: new Date().toISOString()
+        }), { qos: 1 });
+      } else if (identity.role === "teacher" && teacherStore) {
+        setTimeout(function () { publishMqtt().catch(function () {}); }, 400);
+      }
+    });
+    mqttClient.on("close", function () { mqttConnected = false; notifyMqttState(false); });
     return mqttReady;
   }
   async function apiMqtt(path, body) {
@@ -987,6 +1062,53 @@
       var settledNow = settleSessions(Date.now());
       if (settledNow) await publishMqtt();
       return { ok: true, changed: settledNow };
+    }
+    if (pathname === "/api/attendance/mark") {
+      if (identity.role !== "teacher") throw new Error("仅教师可标记考勤");
+      var markSession = body.sessionId ? (teacherStore.sessions || []).filter(function (x) {
+        return String(x.id) === String(body.sessionId);
+      })[0] : null;
+      if (!markSession && !body.sessionId && !(teacherStore.sessions || []).length) {
+        var markNow = Date.now();
+        markSession = {
+          id: teacherStore.nextSessionId++, name: "本次课堂",
+          startAt: new Date(markNow - 60000).toISOString(),
+          endAt: new Date(markNow + 45 * 60000).toISOString(),
+          settled: false, settledAt: null, createdAt: new Date().toISOString()
+        };
+        teacherStore.sessions.push(markSession);
+        addAction("系统", "session_create", "自动创建课次", "教师人工考勤时创建", 0);
+      }
+      if (!markSession) throw new Error("课次不存在");
+      var markStudent = (teacherStore.roster || []).filter(function (x) {
+        return String(x.studentId) === String(body.studentId) && x.name === body.name;
+      })[0];
+      if (!markStudent) throw new Error("学生不在当前名单中");
+      var markStatus = trim(body.status);
+      if (markStatus && !ATT_LABELS[markStatus]) throw new Error("不支持的考勤状态");
+      var markRec = attendanceFor(markSession.id, markStudent.name);
+      if (!markRec && !markStatus) throw new Error("请先点击一个考勤状态");
+      if (!markRec) {
+        markRec = {
+          id: teacherStore.nextAttendanceId++, sessionId: markSession.id,
+          studentId: markStudent.studentId || "", name: markStudent.name,
+          status: markStatus, checkinAt: "", checkoutAt: "", manualCheckout: false, createdAt: new Date().toISOString()
+        };
+        teacherStore.attendance.push(markRec);
+      } else if (markStatus) {
+        markRec.status = markStatus;
+      }
+      markRec.manual = true;
+      markRec.note = trim(body.note).slice(0, 200);
+      if (markRec.status === "early" && !markRec.checkoutAt) markRec.checkoutAt = new Date().toISOString();
+      var markTarget = attendancePoints(markRec.status);
+      var markCurrent = sessionAttendancePoints(markStudent.name, markSession.id);
+      var markDelta = markStatus ? Math.round((markTarget - markCurrent) * 100) / 100 : 0;
+      var markDetail = markSession.name + " 人工标记为" + ATT_LABELS[markRec.status] + (markRec.note ? "；备注：" + markRec.note : "");
+      addAction(markStudent.name, markDelta ? "attendance_manual" : "attendance_note",
+        markDelta ? "人工考勤" : "考勤备注", markDetail, markDelta, markSession.id);
+      await publishMqtt();
+      return { ok: true, attendance: markRec };
     }
     if (pathname === "/api/import") {
       if (identity.role !== "teacher") throw new Error("仅教师可导入数据");
@@ -1181,6 +1303,7 @@
     getIdentity: getIdentity,
     clearIdentity: clearIdentity,
     getDeviceId: getDeviceId,
+    rotateDeviceId: rotateDeviceId,
     checkTeacherCode: checkTeacherCode,
     studentUrl: studentUrl,
     parseOptions: parseOptions,

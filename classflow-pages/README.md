@@ -27,12 +27,14 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 
 教师端按上课动线使用标签页：**开课 / 互动 / 弹幕 / 记录**；学生端：**答题 / 弹幕 / 我的**。
 
-- **开课**：名单、名单文件上传、课次、出勤、设备改绑、本地备份；
+- **开课**：名单、名单文件上传、课次、出勤（支持教师手动点出勤/迟到/早退/请假/病假/缺勤和备注）、设备改绑、本地备份；
 - **互动**：发题、当前题目统计、弹幕问答、统计 CSV 导出；
-- **弹幕**：弹幕管理、有效弹幕统计；
+- **弹幕**：弹幕管理、有效弹幕统计；新弹幕会在页面顶部飘动显示；
 - **记录**：在线人数、公开规则、排行榜、操作流水、记录 CSV 导出；
 - **学生端**：进入课堂后顶部始终显示签到/签退条；答题、弹幕、我的；弹幕问答提示在弹幕标签内；设备编号不下发给学生端页面。
 - 教师尚未创建课次时，学生第一次签到会自动创建“本次课堂”并完成签到；如果已有课次但不在时间窗，签到按钮禁用并说明原因。
+- 教师端“开课”里已导入名单但还没有课次时，也会显示考勤状态按钮；点击状态会自动创建本次课堂；教师可填写备注。
+- 页面顶部有“教材”入口，回到原来的 `html教材/index.html`。
 
 ## 实时课堂功能
 
@@ -64,15 +66,16 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 
 ### 2.1 课次、名单和考勤
 
-教师端“课程”标签页可以：
+教师端“开课”标签页可以：
 
 - 粘贴名单：每行 `学号,姓名`，第三人可写“请假”；
 - 上传名单文件：支持 `.xlsx / .xls / .csv / .tsv / .txt / .json`，自动识别表头（如“序号、学号、姓名、专业、状态”），上传后自动保存并广播；Excel 解析组件按需加载；
 - 创建带开始/结束时间的课次，或点“即时课次”（自动创建一个从当前前1分钟到后4分钟的课次）；
 - 查看课次状态、名单出勤状态、缺勤/请假自动结算；
+- 对每名学生手动标记出勤/迟到/早退/请假/病假/缺勤并保存备注；
 - 查看和处理新设备改绑申请。
 
-学生端在进入课堂时可填名单学号；名单模式必须学号与姓名都匹配。学生端“积分”标签页显示当前课次、签到/签退、我的考勤、学号/设备绑定状态。
+学生端在进入课堂时可填名单学号；名单模式必须学号与姓名都匹配。学生端“我的”标签页显示当前课次、签到/签退、我的考勤、学号/设备绑定状态；“更换设备（申请改绑）”按钮会生成新的本机设备标识并向教师提交申请。
 
 结算规则：
 
@@ -87,7 +90,8 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 
 - 教师保存名单后，教师端收到的学生事件必须学号、姓名同时匹配名单；
 - 每个学号第一次出现时自动绑定当前浏览器设备 ID（保存在浏览器 localStorage）；
-- 同一学号换设备时生成改绑申请，教师端“课程”标签页可批准或拒绝；
+- 同一学号换设备时生成改绑申请，教师端“开课”标签页可批准或拒绝；
+- 学生可在“我的”里点“更换设备（申请改绑）”模拟换机；也可以直接在新浏览器/新设备用同一学号姓名进入；
 - 教师批准后，旧设备不会再自动申请改绑；教师端会记录请求和处理流水。
 
 **这不是安全验证**：公共 MQTT 主题无鉴权，教师角色、设备 ID、事件和审批都可能被前端伪造，也不能作为真实考勤/成绩证明。
@@ -111,9 +115,10 @@ window.CLASSFLOW_PAGES_BROKER = "wss://broker.emqx.io:8084/mqtt";
 - 教师必须点击“结束并结算前20%”才会加问答分；
 - 未结束轮次前，教师页显示命中名单和待结算状态。
 
-### 4. 弹幕颜色
+### 4. 弹幕显示与颜色
 
 - 每位学生按昵称固定分配一个颜色；
+- 新弹幕会在页面顶部以飘动方式显示；
 - 弹幕前显示颜色圆点，弹幕列表同时显示颜色；
 - 命中问答的弹幕显示“问答命中”标签；
 - 已隐藏弹幕不再出现在学生端；
@@ -179,14 +184,16 @@ node classflow-pages/test/common.test.js          # 10 项适配层 mock
 node classflow-pages/test/pages-ui.test.js        # 4 项兼容层页面 mock
 node classflow-pages/test/local-fallback-ui.test.js  # 4 项本地后端回退
 node classflow-pages/test/mqtt-ui.test.js         # 3 项基础 MQTT 流程
-node classflow-pages/test/mqtt-features.test.js   # 10 项在线/积分/问答/颜色
+node classflow-pages/test/mqtt-features.test.js   # 11 项在线/积分/问答/颜色/飘动
 node classflow-pages/test/mqtt-rules-stats.test.js # 6 项规则配置/有效弹幕统计
 node classflow-pages/test/mqtt-course.test.js      # 9 项名单/课次/考勤/本地备份
 node classflow-pages/test/mqtt-device.test.js      # 6 项设备绑定/改绑
 node classflow-pages/test/mqtt-attendance.test.js  # 4 项迟到/早退时间窗
 node classflow-pages/test/mqtt-roster-upload.test.js # 3 项名单文件上传
-node classflow-pages/test/mqtt-ia.test.js          # 9 项课堂动线/交互结构
+node classflow-pages/test/mqtt-ia.test.js          # 10 项课堂动线/交互结构
 node classflow-pages/test/mqtt-first-signin.test.js # 4 项进入即签到/自动课次
+node classflow-pages/test/mqtt-manual-attendance.test.js # 5 项人工考勤按钮/备注
+node classflow-pages/test/mqtt-rebind-button.test.js # 4 项学生端改绑按钮
 ```
 
 `mqtt-*.test.js` 连接公共 broker，验证的是公共 MQTT 演示后端。运行需要本机静态服务器：
@@ -217,6 +224,8 @@ classflow-pages/
   test/mqtt-roster-upload.test.js
   test/mqtt-ia.test.js
   test/mqtt-first-signin.test.js
+  test/mqtt-manual-attendance.test.js
+  test/mqtt-rebind-button.test.js
 ```
 
 ## 限制与未验证项
@@ -226,7 +235,8 @@ classflow-pages/
 - 课次结束5分钟后才会自动结算；教师页关闭时不会定时执行，下次打开自动补结算；
 - 名单设备绑定是演示级：公共 MQTT 无鉴权，不能防伪造，不能当真实考勤；
 - 本地持久化是教师浏览器 localStorage + JSON 导出/导入，不是服务端数据库；
-- 没有做教师代签退/批量签退、平时分上限/勋章、课程名称/校历；只迁移了名单、课次时间窗、考勤积分、本地持久化和基本设备绑定；
+- 没有做教师代签退/批量签退、平时分上限/勋章、课程名称/校历；只迁移了名单、课次时间窗、人工考勤、考勤积分、本地持久化和基本设备绑定；
+- 人工考勤的“病假”按“请假”分值计算；人工“迟到”不自动累计两次迟到扣分；这些可以在后续补齐；
 - 没有结束课堂（按用户确认不做），没有整堂课汇总；
 - 默认积分值：签到 0.5、签退 0.5、答题 1.0、弹幕问答 1.0、前20%、早退 -0.5、请假 0.5、缺勤 -1、每两次迟到 -1；教师端“积分”标签页可改这些值；
 - 规则修改只影响之后的行为，不会追溯重算旧流水；

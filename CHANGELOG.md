@@ -3,6 +3,46 @@
 > 格式：每次改动记录**改动文件 / 改动原因 / 验证命令 / 验证结果**四要素。
 > 版本号遵循语义化版本。提交 hash 来自本机 `git log`；未 push 到 GitHub 前，hash 只在本地有效。
 
+## [1.14.0] - 2026-12-25
+
+### 改动文件
+
+| 文件 | 改动摘要 |
+| --- | --- |
+| `teacher/index.html` | 开课页每名学生增加出勤/迟到/早退/请假/病假/缺勤按钮和备注；无课次也可先点人工考勤；补 MQTT 重连状态提示；教材入口 |
+| `student/index.html` | 顶部签到条始终显示且首次进入可签到；增加换设备按钮；弹幕飘动层；教材入口；修复改绑等待提示的变量顺序问题 |
+| `classflow-pages/common.js` | 首次签到自动创建本次课堂；教师人工考勤接口；考勤动作记录课次；MQTT 断线重连/重新订阅；学生设备标识轮换 |
+| `classflow-pages/style.css` | 弹幕飘动层样式 |
+| `classflow-pages/test/mqtt-first-signin.test.js` | 4 项进入即签到测试 |
+| `classflow-pages/test/mqtt-manual-attendance.test.js` | 5 项人工考勤/备注测试 |
+| `classflow-pages/test/mqtt-rebind-button.test.js` | 4 项学生端改绑按钮测试 |
+| 其他测试/文档 | 补充弹幕飘动、教材入口、动线说明 |
+
+### 改动原因
+
+用户指出：名单导入后没有出勤/缺勤/病假/备注按钮；弹幕应该飘动；最早的教学材料入口不见了；学生看不到签到按钮；学生不知道怎么换绑；MQTT 出现“已连接但发送提示尚未连接”。
+
+### 验证命令
+
+```bash
+node classflow-pages/test/mqtt-first-signin.test.js
+node classflow-pages/test/mqtt-manual-attendance.test.js
+node classflow-pages/test/mqtt-rebind-button.test.js
+node classflow-pages/test/mqtt-ia.test.js
+node classflow-pages/test/mqtt-features.test.js
+node test/check.js
+```
+
+### 说明
+
+- 学生进入后顶部签到条始终显示；教师完全没有课次时，第一次签到自动创建“本次课堂”；
+- 人工考勤按钮无需先创建课次，点击会自动创建本次课堂；
+- “病假”按“请假”规则计分；“人工迟到”暂不自动触发累计两次迟到扣分；
+- 弹幕在页面顶部飘动，同时保留弹幕列表；
+- 学生可在“我的”里点“更换设备（申请改绑）”，或直接在新设备用同一学号姓名进入；
+- 教材仍在 `html教材/index.html`，页面顶部新增“教材”入口；
+- MQTT 断线后会等待重连、重新订阅并更新连接徽标；公共 broker 仍可能出现网络波动。
+
 ## [1.13.0] - 2026-12-25
 
 ### 改动文件

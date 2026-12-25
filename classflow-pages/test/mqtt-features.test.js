@@ -140,6 +140,8 @@ async function main() {
     await waitFor(() => teacher.evaluate("document.getElementById('roundBox').textContent.indexOf('命中 2 人') >= 0"), 15000, "教师看到 2 人命中");
     check("弹幕按全部关键词命中", true);
     check("弹幕带颜色与命中标记", await teacher.evaluate("document.getElementById('danmakuBox').querySelector('.dm-dot') !== null && document.getElementById('danmakuBox').textContent.indexOf('问答命中') >= 0"));
+    await waitFor(() => teacher.evaluate("!!document.querySelector('#danmakuStage .dm-bullet')"), 10000, "弹幕飘动层");
+    check("新弹幕进入飘动层", true);
     await teacher.evaluate("window.confirm=()=>true; document.getElementById('endRound').click(); true");
     await waitFor(() => s1.evaluate("document.getElementById('myPoints').textContent === '2.5'"), 20000, "前20%结算给先命中的甲");
     check("前20%按首次命中时间结算", await s2.evaluate("document.getElementById('myPoints').textContent === '0.0' || document.getElementById('myPoints').textContent === '0'"));

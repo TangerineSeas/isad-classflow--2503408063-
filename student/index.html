@@ -14,6 +14,7 @@
       <div class="sub" id="backendSub">数据后端 · 独立学生页面</div>
     </div>
     <span class="badge" id="conn">未加入</span>
+    <a class="badge" href="../html教材/index.html" target="_blank" rel="noopener noreferrer" style="text-decoration:none">教材</a>
   </div>
 </header>
 
@@ -88,6 +89,7 @@
     <div id="sessionBox" class="muted small">加载课次信息…</div>
     <div id="myAttendanceBox" class="muted small"></div>
     <div id="deviceBox" class="muted small"></div>
+    <div class="row"><button class="btn secondary small" id="rebindBtn" type="button" hidden>更换设备（申请改绑）</button></div>
     <p class="msg" id="pointsMsg"></p>
     <h3>积分规则 <span class="tag" id="ruleVersion"></span></h3>
     <div id="rulesBox" class="muted small">加载中…</div>
@@ -100,6 +102,7 @@
     <div id="ledgerBox" class="muted small">加载中…</div>
   </section>
 </main>
+<div id="danmakuStage" class="dm-stage" aria-hidden="true"></div>
 
 <footer class="foot">ClassFlow · 学生端</footer>
 
@@ -110,7 +113,7 @@
 <script>
 (function () {
   "use strict";
-  const { esc, api, timeText, roomFromQuery, byId, setIdentity, getIdentity, clearIdentity, getDeviceId } = window.ClassFlowLive;
+  const { esc, api, timeText, roomFromQuery, byId, setIdentity, getIdentity, clearIdentity, getDeviceId, rotateDeviceId } = window.ClassFlowLive;
   const mqttFeatures = window.ClassFlowLive.mode === "mqtt";
   if (byId("backendSub")) {
     const mode = window.ClassFlowLive.mode;
@@ -145,6 +148,12 @@
     if (!el) return;
     el.textContent = text || "";
     el.className = "msg" + (cls ? " " + cls : "");
+  }
+  if (mqttFeatures) {
+    window.addEventListener("classflow-mqtt-state", function (e) {
+      const ok = !!(e.detail && e.detail.connected);
+      setConn(ok ? "MQTT 已连接" : "连接中断", ok ? "" : "err");
+    });
   }
   function studentQuery() {
     return "/api/state?room=" + encodeURIComponent(room) +
@@ -190,6 +199,7 @@
     room = nextRoom;
     nickname = nextName;
     studentId = nextStudentId;
+    dmSeen = null;
     joined = true;
     signedOut = false;
     currentQuestionId = null;
@@ -244,7 +254,7 @@
     })[0] || null;
   }
   function attendanceStatusText(status) {
-    return ({ present: "已签到", late: "迟到签到", early: "早退", leave: "请假", absent: "缺勤" }[status] || status || "");
+    return ({ present: "已签到", late: "迟到签到", early: "早退", leave: "请假", sick: "病假", absent: "缺勤" }[status] || status || "");
   }
   function renderCommunity() {
     if (!mqttFeatures || !joined) {
@@ -276,7 +286,7 @@
         (phase && phase.canCheckin ? " · 签到开放" : (phase && phase.canCheckout ? " · 仅可签退" : " · 时间窗已关闭"))
       : "当前没有开放的课次；请等待教师创建课次。";
     byId("myAttendanceBox").textContent = rec
-      ? "我的考勤：" + attendanceStatusText(rec.status) + (rec.checkoutAt ? " · 已签退" : " · 未签退")
+      ? "我的考勤：" + attendanceStatusText(rec.status) + (rec.checkoutAt ? " · 已签退" : " · 未签退") + (rec.note ? " · 备注：" + rec.note : "")
       : (session ? "我的考勤：尚未签到" : "");
     const sid = studentId || identityStudentIdFallback();
     let binding = state.bindings && state.bindings[sid] ? state.bindings[sid] : null;
@@ -297,8 +307,9 @@
       byId("deviceBox").textContent = "设备绑定：提交课堂行为后由教师端记录；换设备需要教师批准。";
     }
     var hasAnySession = (state.sessions || []).length > 0;
-    byId("signInBtn").disabled = signedOut || !!rec || (session ? !phase || !phase.canCheckin : hasAnySession);
-    byId("signOutBtn").disabled = signedOut || !session || !phase || !phase.canCheckout || !rec || !!rec.checkoutAt;
+    byId("signInBtn").disabled = signedOut || !!rec || !!pending || (session ? !phase || !phase.canCheckin : hasAnySession);
+    byId("signOutBtn").disabled = signedOut || !!pending || !session || !phase || !phase.canCheckout || !rec || !!rec.checkoutAt;
+    byId("rebindBtn").hidden = !binding || !!pending;
 
     const online = Array.isArray(state.online) ? state.online : [];
     const members = state.members || {};
@@ -400,9 +411,30 @@
       status + confirm;
   }
 
+  let dmSeen = null;
+  function flyDanmaku(rows) {
+    const stage = byId("danmakuStage");
+    if (!stage) return;
+    const list = (rows || []).filter(function (d) { return d && d.id != null && d.text; });
+    if (!dmSeen) { dmSeen = new Set(list.map(function (d) { return String(d.id); })); return; }
+    list.forEach(function (d) {
+      const id = String(d.id);
+      if (dmSeen.has(id)) return;
+      dmSeen.add(id);
+      const el = document.createElement("div");
+      el.className = "dm-bullet";
+      el.textContent = (d.nickname ? d.nickname + "：" : "") + d.text;
+      el.style.color = d.color || "#0f766e";
+      el.style.top = ((Number(d.id) % 5) * 34) + "px";
+      el.style.animationDuration = Math.max(7, Math.min(14, 6 + String(d.text).length / 12)) + "s";
+      stage.appendChild(el);
+      setTimeout(function () { el.remove(); }, 15000);
+    });
+  }
   function renderDanmaku() {
     const box = byId("danmakuBox");
     if (!state) { box.textContent = joined ? "正在读取…" : "加入课堂后显示"; return; }
+    flyDanmaku(state.danmaku || []);
     if (!state.danmaku.length) { box.innerHTML = '<div class="muted">还没有弹幕。</div>'; return; }
     const rows = state.danmaku.slice(-30).reverse().map((d) =>
       '<div class="item"><div><span class="who">' + esc(d.nickname) + "</span>" +
@@ -489,8 +521,16 @@
     if (joined) pollOnce();
   }
 
+  function isRebindPending() {
+    if (!state || !mqttFeatures) return false;
+    const sid = studentId || identityStudentIdFallback();
+    return (state.rebindRequests || []).some(function (r) {
+      return r.studentId === sid && r.status === "pending";
+    });
+  }
   async function answer(choice) {
     if (signedOut) { msg("answerMsg", "已签退，本页面只读；刷新可重新进入课堂", "err"); return; }
+    if (isRebindPending()) { msg("answerMsg", "设备改绑等待教师批准", "err"); return; }
     if (!state || !state.question || submitting) return;
     submitting = true;
     renderQuestion();
@@ -516,6 +556,7 @@
     const text = input.value.trim();
     if (!joined) { msg("dmMsg", "请先加入课堂", "err"); return; }
     if (signedOut) { msg("dmMsg", "已签退，本页面只读；刷新可重新进入课堂", "err"); return; }
+    if (isRebindPending()) { msg("dmMsg", "设备改绑等待教师批准", "err"); return; }
     if (!text) { msg("dmMsg", "请输入弹幕内容", "err"); return; }
     try {
       await api("/api/danmaku", { room, nickname, text });
@@ -540,6 +581,7 @@
   }
   async function signIn() {
     if (!mqttFeatures) return;
+    if (isRebindPending()) { msg("pointsMsg", "设备改绑等待教师批准", "err"); return; }
     if (signedOut) { msg("pointsMsg", "本页面已签退，刷新可重新进入", "err"); return; }
     try {
       await api("/api/checkin", {});
@@ -557,11 +599,23 @@
       renderCommunity();
     } catch (err) { msg("pointsMsg", err.message, "err"); }
   }
+  async function changeDevice() {
+    if (!mqttFeatures || !joined) return;
+    if (!confirm("将生成本机的新设备标识并向教师发送改绑申请。教师批准前不能签到、答题或发弹幕。继续？")) return;
+    rotateDeviceId();
+    try {
+      await api("/api/presence", {});
+      msg("pointsMsg", "已提交改绑申请，等待教师批准", "ok");
+      restart();
+    } catch (err) { msg("pointsMsg", err.message, "err"); }
+  }
+  byId("rebindBtn").addEventListener("click", changeDevice);
   byId("signInBtn").addEventListener("click", signIn);
   byId("signOutBtn").addEventListener("click", signOut);
   byId("switch").addEventListener("click", () => {
     joined = false;
     signedOut = false;
+    dmSeen = null;
     stopPresence();
     seenQuestionId = null;
     showTab("quiz");

@@ -244,3 +244,10 @@ header.top .sub { color: var(--muted); font-size: .78rem; }
 .rule-inputs input { min-width: 90px; }
 #dmStatsBox .item { padding: 8px 10px; }
 @media (max-width: 860px) { #teacherApp { max-width: none; } }
+
+
+/* 弹幕飘动层 */
+.dm-stage { position: fixed; left: 0; right: 0; top: 96px; height: 210px; overflow: hidden; pointer-events: none; z-index: 60; }
+.dm-bullet { position: absolute; left: 100%; white-space: nowrap; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.82); border: 1px solid rgba(15,118,110,.16); box-shadow: 0 2px 6px rgba(15,23,42,.08); font-weight: 700; font-size: .9rem; animation: cfDanmakuFly 9s linear forwards; }
+@keyframes cfDanmakuFly { from { transform: translateX(0); } to { transform: translateX(calc(-100vw - 100% - 120px)); } }
+@media (prefers-reduced-motion: reduce) { .dm-bullet { animation-duration: 1ms; } }

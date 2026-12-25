@@ -14,6 +14,7 @@
       <div class="sub" id="backendSub">数据后端 · 独立教师页面</div>
     </div>
     <span class="badge" id="conn">未进入</span>
+    <a class="badge" href="../html教材/index.html" target="_blank" rel="noopener noreferrer" style="text-decoration:none">教材</a>
   </div>
 </header>
 
@@ -196,6 +197,7 @@
     <p class="muted small" id="backendNote">页面通过当前配置的数据后端通信。</p>
   </div>
 </main>
+<div id="danmakuStage" class="dm-stage" aria-hidden="true"></div>
 
 <footer class="foot">ClassFlow · 教师端</footer>
 
@@ -236,6 +238,12 @@
     if (!el) return;
     el.textContent = text || "";
     el.className = "msg" + (cls ? " " + cls : "");
+  }
+  if (mqttFeatures) {
+    window.addEventListener("classflow-mqtt-state", function (e) {
+      const ok = !!(e.detail && e.detail.connected);
+      setConn(ok ? "MQTT 已连接" : "连接中断", ok ? "" : "err");
+    });
   }
   function showTab(name) {
     document.querySelectorAll("[data-tab]").forEach(function (b) {
@@ -429,9 +437,30 @@
     }).join("");
     ansBox.innerHTML = rows ? '<div class="list">' + rows + "</div>" : "还没有学生提交答案。";
   }
+  let dmSeen = null;
+  function flyDanmaku(rows) {
+    const stage = byId("danmakuStage");
+    if (!stage) return;
+    const list = (rows || []).filter(function (d) { return d && d.visible !== false && d.id != null && d.text; });
+    if (!dmSeen) { dmSeen = new Set(list.map(function (d) { return String(d.id); })); return; }
+    list.forEach(function (d) {
+      const id = String(d.id);
+      if (dmSeen.has(id)) return;
+      dmSeen.add(id);
+      const el = document.createElement("div");
+      el.className = "dm-bullet";
+      el.textContent = (d.nickname ? d.nickname + "：" : "") + d.text;
+      el.style.color = d.color || "#0f766e";
+      el.style.top = ((Number(d.id) % 5) * 34) + "px";
+      el.style.animationDuration = Math.max(7, Math.min(14, 6 + String(d.text).length / 12)) + "s";
+      stage.appendChild(el);
+      setTimeout(function () { el.remove(); }, 15000);
+    });
+  }
   function renderDanmaku() {
     const box = byId("danmakuBox");
     if (!state) { box.textContent = "正在读取…"; return; }
+    flyDanmaku(state.danmaku || []);
     if (!state.danmaku.length) { box.innerHTML = '<div class="muted">还没有学生弹幕。</div>'; return; }
     const rows = state.danmaku.slice().reverse().map(function (d) {
       return '<div class="item' + (d.visible === false ? " hidden" : "") + '">' +
@@ -745,6 +774,7 @@
   }
   function renderCourse() {
     if (!mqttFeatures || !state) return;
+    if (byId("attendanceBox").contains(document.activeElement)) return;
     if (document.activeElement !== byId("rosterText")) {
       byId("rosterText").value = (state.roster || []).map(function (r) {
         return r.studentId + "," + r.name + (r.status === "请假" ? ",请假" : "");
@@ -760,19 +790,33 @@
     var sessionsSorted = sessions.slice();
     var target = state.currentSession || sessionsSorted[0] || null;
     var att = target ? (state.attendance || []).filter(function (a) { return String(a.sessionId) === String(target.id); }) : [];
+    if (!target && roster.length) {
+      target = { id: "", name: "本次课堂（尚未开始，点击考勤按钮会自动创建）" };
+    }
     if (!target) {
-      byId("attendanceBox").textContent = roster.length ? "暂无课次，创建课次后查看出勤。" : "请先保存名单并创建课次。";
+      byId("attendanceBox").textContent = roster.length ? "暂无课次" : "请先保存名单并创建课次。";
     } else if (!roster.length) {
       byId("attendanceBox").innerHTML = att.length ? att.map(function (a) {
         var st = ({ present: "已签到", late: "迟到", early: "早退", leave: "请假", absent: "缺勤" }[a.status] || a.status);
         return '<div class="item"><div><span class="who">' + esc(a.name) + '</span></div><span class="tag">' + esc(st) + "</span></div>";
       }).join("") : "尚未导入名单；学生签到后会显示记录。";
     } else {
+      var labels = { present: "出勤", late: "迟到", early: "早退", leave: "请假", sick: "病假", absent: "缺勤" };
       byId("attendanceBox").innerHTML = '<div class="muted small">课次：' + esc(target.name) + "</div>" + roster.map(function (r) {
         var rec = att.filter(function (a) { return a.name === r.name; })[0];
-        var status = rec ? ({ present: "已签到", late: "迟到", early: "早退", leave: "请假", absent: "缺勤" }[rec.status] || rec.status) : "未签到";
-        return '<div class="item"><div><span class="who">' + esc(r.name) + '</span> <span class="muted small">' + esc(r.studentId) + "</span>" +
-          (r.status === "请假" ? ' <span class="tag">名单请假</span>' : "") + '</div><span class="tag">' + esc(status) + "</span></div>";
+        var status = rec ? labels[rec.status] || rec.status : "未标记";
+        var statusButtons = ["present", "late", "early", "leave", "sick", "absent"].map(function (code) {
+          return '<button type="button" class="btn secondary small" data-att-status="' + code + '"' +
+            ' data-session-id="' + esc(target.id) + '" data-student-id="' + esc(r.studentId) + '" data-student-name="' + esc(r.name) + '">' +
+            (rec && rec.status === code ? "✓ " : "") + labels[code] + "</button>";
+        }).join(" ");
+        return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between;margin:0">' +
+          '<div><span class="who">' + esc(r.name) + '</span> <span class="muted small">' + esc(r.studentId) + "</span>" +
+          (r.status === "请假" ? ' <span class="tag">名单请假</span>' : "") + " · <b>" + esc(status) + "</b></div></div>" +
+          '<div class="row" style="margin-top:8px;gap:6px">' + statusButtons + "</div>" +
+          '<div class="row" style="margin-top:8px"><input type="text" data-att-note maxlength="200" placeholder="备注" value="' + esc(rec && rec.note ? rec.note : "") + '" style="flex:1;min-width:120px">' +
+          '<button type="button" class="btn secondary small" data-att-note-save data-session-id="' + esc(target.id) + '" data-student-id="' + esc(r.studentId) + '" data-student-name="' + esc(r.name) + '"' +
+          (rec ? "" : " disabled") + '>保存备注</button></div></div>';
       }).join("");
     }
     var pending = (state.rebindRequests || []).filter(function (r) { return r.status === "pending"; });
@@ -880,6 +924,26 @@
       restart();
     } catch (err) { msg("rulesMsg", err.message, "err"); }
   }
+  byId("attendanceBox").addEventListener("click", async function (e) {
+    var btn = e.target.closest ? e.target.closest("[data-att-status],[data-att-note-save]") : null;
+    if (!btn) return;
+    var payload = {
+      sessionId: btn.getAttribute("data-session-id"),
+      studentId: btn.getAttribute("data-student-id"),
+      name: btn.getAttribute("data-student-name")
+    };
+    if (btn.hasAttribute("data-att-status")) payload.status = btn.getAttribute("data-att-status");
+    else {
+      var row = btn.closest(".item");
+      var input = row ? row.querySelector("[data-att-note]") : null;
+      payload.note = input ? input.value : "";
+    }
+    try {
+      await api("/api/attendance/mark", payload);
+      msg("courseMsg", "考勤已保存", "ok");
+      restart();
+    } catch (err) { msg("courseMsg", err.message, "err"); }
+  });
   byId("rosterFile").addEventListener("change", function (e) {
     var file = e.target.files && e.target.files[0];
     if (file) importRosterFile(file);
